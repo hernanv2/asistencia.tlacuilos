@@ -621,6 +621,11 @@ function procesarEmpleado(nombre, regs) {
                 detalles.push({dia, dow, key, estado:'enfermedad', mins:0, extra:0, puntual:false, entrada:null, salida:null});
                 return;
             }
+            if (dow === 0) {
+                // Domingo sin registro: es descanso, no ausencia (no cuenta como día laborable)
+                detalles.push({dia, dow, key, estado:'descanso', mins:0, extra:0, puntual:false, entrada:null, salida:null});
+                return;
+            }
             diasLab++;
             detalles.push({dia, dow, key, estado:'ausente', mins:0, extra:0, puntual:false, entrada:null, salida:null});
             return;
@@ -788,6 +793,8 @@ function printReceipt(d) {
             rowsHtml += `<tr class="row-${i%2===0?'even':'odd'}"><td class="day-cell"><span class="day-dot" style="background:#27AE60"></span>${diaNom}</td><td>—</td><td>—</td><td>—</td><td>—</td><td style="color:#27AE60;font-weight:600">🌴 Vacaciones</td></tr>`;
         } else if (r.estado==='enfermedad') {
             rowsHtml += `<tr class="row-${i%2===0?'even':'odd'}"><td class="day-cell"><span class="day-dot" style="background:#8E44AD"></span>${diaNom}</td><td>—</td><td>—</td><td>—</td><td>—</td><td style="color:#8E44AD;font-weight:600">🤒 Enfermedad</td></tr>`;
+        } else if (r.estado==='descanso') {
+            rowsHtml += `<tr class="row-${i%2===0?'even':'odd'}"><td class="day-cell"><span class="day-dot" style="background:#B0B7C9"></span>${diaNom}</td><td>—</td><td>—</td><td>—</td><td>—</td><td style="color:#5D6D7E;font-weight:600">Descanso</td></tr>`;
         } else if (r.estado==='ausente') {
             const futuro = r.dia > new Date() && r.dia.toDateString() !== new Date().toDateString();
             const label = futuro ? 'Pendiente' : 'Ausente';
@@ -989,6 +996,9 @@ function renderEmp(d) {
         }
         if (r.estado==='enfermedad') {
             return `<tr><td>${diaNom}</td><td class="dim">–</td><td class="dim">–</td><td class="dim">–</td><td class="dim">–</td><td style="color:#C39BD3;font-weight:600">🤒 Enfermedad</td><td class="ok">✓</td></tr>`;
+        }
+        if (r.estado==='descanso') {
+            return `<tr><td>${diaNom}</td><td class="dim">–</td><td class="dim">–</td><td class="dim">–</td><td class="dim">–</td><td style="color:#5D6D7E;font-weight:600">Descanso</td><td class="dim">–</td></tr>`;
         }
         if (r.estado==='ausente') {
             const futuro = r.dia > new Date() && r.dia.toDateString() !== new Date().toDateString();
