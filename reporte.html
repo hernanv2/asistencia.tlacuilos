@@ -374,6 +374,13 @@
         <div class="config-note">Vacaciones y enfermedad: el salario sí se paga y el día <strong>no cuenta como falta</strong>, pero tampoco suma para el bono de puntualidad. Todo se guarda en la hoja de cálculo (pestañas VACACIONES, ENFERMEDAD y EMPLEADOS). Los botones necesitan el Apps Script actualizado a la v3.</div>
     </div>
 
+    <!-- AGUINALDO (consulta interna) -->
+    <div class="section-head"><h2>🎄 AGUINALDO 2025</h2></div>
+    <div class="config-box">
+        <div id="aguinaldoBox"><p style="color:#888;">Cargando aguinaldo…</p></div>
+        <div class="config-note">Consulta interna: estos montos <strong>no</strong> aparecen en el recibo semanal. Cálculo (el de la hoja de aguinaldo de Hernán): 15 días de salario diario; si la persona no trabajó el año completo, proporcional a los días trabajados dentro del año. El botón 🧾 de cada renglón genera su recibo de aguinaldo, con el mismo formato del recibo semanal, para el día del reparto.</div>
+    </div>
+
     <!-- EMPLEADOS -->
     <div class="section-head"><h2>👷 DESGLOSE POR EMPLEADO</h2></div>
     <div class="emp-grid" id="empGrid">
@@ -1119,6 +1126,7 @@ async function cargarDatos() {
         empleadosGlobales = (dem && dem.empleados) || [];
         renderReporte(registrosGlobales);
         if (typeof renderAdmin === 'function') renderAdmin();
+        if (typeof renderAguinaldo === 'function') renderAguinaldo();
     } catch(e) {
         alert('⚠️ No se pudo conectar con Google Sheets. Verifica la URL.');
     } finally {
@@ -1232,6 +1240,143 @@ async function adminAgregarEmpleado() {
     if (!nombre || !salario) { alert('Escribe nombre y salario semanal.'); return; }
     const res = await adminCall({ action: 'setEmpleado', nombre: nombre, salario: salario, activo: '1' });
     if (adminResultado(res)) { alert('✓ Empleado agregado'); cargarDatos(); }
+}
+
+// =============================================
+// AGUINALDO — consulta interna (NO sale en el recibo semanal)
+// Datos de la hoja "CALULO AGUINALDO TALCUILOS" de Hernán (pestaña 2025):
+// salario diario y fecha de ingreso por persona.
+// Cálculo: 15 días de salario diario; si no trabajó el año completo,
+// proporcional a los días trabajados DENTRO del año.
+// =============================================
+const AGUINALDO_ANIO = 2025;
+const AGUINALDO_DATOS = [
+    { nombre: 'Manuel Pineda',    ingreso: '2023-01-23', diario: 428.57 },
+    { nombre: 'Carlos Sierra',    ingreso: '2025-03-01', diario: 357.14 },
+    { nombre: 'Brandon Soto',     ingreso: '2025-07-10', diario: 357.14 },
+    { nombre: 'Benjamín Álvarez', ingreso: '2026-04-14', diario: 357.14 },
+    { nombre: 'Lupita',           ingreso: '2025-06-23', diario: 428.57 },
+];
+
+function aguinaldoCalc(p, anio) {
+    const ing = new Date(p.ingreso + 'T12:00:00');
+    const ini = new Date(anio, 0, 1), fin = new Date(anio, 11, 31);
+    if (ing > fin) return { dias: 0, monto: 0, completo: false };
+    const desde = ing > ini ? ing : ini;
+    const dias = Math.round((fin - desde) / 86400000) + 1;
+    return { dias: dias, monto: p.diario * 15 * dias / 365, completo: dias >= 365 };
+}
+
+function renderAguinaldo() {
+    const box = document.getElementById('aguinaldoBox');
+    if (!box) return;
+    let total = 0;
+    const filas = AGUINALDO_DATOS.map(function (p, i) {
+        const c = aguinaldoCalc(p, AGUINALDO_ANIO);
+        total += c.monto;
+        const ingFmt = new Date(p.ingreso + 'T12:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
+        const estado = c.dias === 0 ? 'Sin aguinaldo ' + AGUINALDO_ANIO : (c.completo ? 'Año completo' : 'Proporcional');
+        const btn = c.dias === 0 ? '' : `<button class="btn-guardar" onclick="printAguinaldo(${i})">🧾 RECIBO</button>`;
+        return `<tr style="border-bottom:1px solid #eee;">
+            <td style="padding:8px 6px;font-weight:600;">${p.nombre}</td>
+            <td style="padding:8px 6px;">${ingFmt}</td>
+            <td style="padding:8px 6px;">${fmtP(p.diario)}</td>
+            <td style="padding:8px 6px;">${c.dias}</td>
+            <td style="padding:8px 6px;">${estado}</td>
+            <td style="padding:8px 6px;font-weight:700;">${fmtP(c.monto)}</td>
+            <td style="padding:8px 6px;">${btn}</td></tr>`;
+    }).join('');
+    box.innerHTML = `
+        <table style="width:100%;border-collapse:collapse;font-size:14px;">
+            <thead><tr style="text-align:left;border-bottom:2px solid #F5A623;">
+                <th style="padding:6px;">Nombre</th><th style="padding:6px;">Ingreso</th>
+                <th style="padding:6px;">Salario diario</th><th style="padding:6px;">Días en ${AGUINALDO_ANIO}</th>
+                <th style="padding:6px;">Tipo</th><th style="padding:6px;">Aguinaldo</th><th style="padding:6px;"></th>
+            </tr></thead>
+            <tbody>${filas}</tbody>
+        </table>
+        <div style="margin-top:12px;font-size:15px;">Total a repartir: <strong>${fmtP(total)}</strong></div>`;
+}
+
+function printAguinaldo(i) {
+    const p = AGUINALDO_DATOS[i];
+    if (!p) return;
+    const c = aguinaldoCalc(p, AGUINALDO_ANIO);
+    const ingFmt = new Date(p.ingreso + 'T12:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' });
+    const hoyFmt = new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' });
+    const folio = 'AG-' + AGUINALDO_ANIO + '-' + p.nombre.split(' ').map(w => w[0]).join('').toUpperCase();
+    const concepto = c.completo
+        ? `Aguinaldo ${AGUINALDO_ANIO} — 15 días de salario (año completo)`
+        : `Aguinaldo ${AGUINALDO_ANIO} — proporcional (${c.dias} de 365 días trabajados)`;
+    const recibo = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
+    <title>Recibo de Aguinaldo — ${p.nombre}</title>
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow+Condensed:wght@400;600;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box;}
+        body{font-family:'Inter',sans-serif;background:#EDEEF2;color:#1B1B2F;}
+        .page{max-width:760px;margin:24px auto;background:#fff;box-shadow:0 8px 40px rgba(0,0,0,.18);}
+        .header-band{background:#1B1B2F;padding:26px 32px 20px;}
+        .brand{font-family:'Bebas Neue',sans-serif;font-size:15px;color:#F5A623;letter-spacing:.14em;}
+        .title{font-family:'Bebas Neue',sans-serif;font-size:34px;color:#fff;letter-spacing:.06em;margin-top:2px;}
+        .emp-name{font-family:'Barlow Condensed',sans-serif;font-size:24px;font-weight:700;color:#fff;margin-top:10px;}
+        .meta{display:flex;gap:28px;flex-wrap:wrap;padding:18px 32px;border-bottom:1px solid #eee;}
+        .meta-label{font-family:'Barlow Condensed',sans-serif;font-size:10px;font-weight:600;color:#8B8FA8;text-transform:uppercase;letter-spacing:.12em;}
+        .meta-val{font-family:'Barlow Condensed',sans-serif;font-size:17px;font-weight:700;}
+        .concept{padding:20px 32px;}
+        .concept table{width:100%;border-collapse:collapse;font-size:14px;}
+        .concept td{padding:9px 4px;border-bottom:1px solid #f0f0f0;}
+        .concept td.r{text-align:right;font-weight:600;}
+        .total-band{margin:6px 32px 0;background:#1B1B2F;padding:16px 20px;display:flex;justify-content:space-between;align-items:center;}
+        .total-lbl{font-family:'Barlow Condensed',sans-serif;font-size:13px;font-weight:600;color:#F5A623;letter-spacing:.12em;}
+        .total-val{font-family:'Bebas Neue',sans-serif;font-size:30px;color:#fff;letter-spacing:.05em;}
+        .signatures{display:flex;justify-content:space-between;gap:40px;margin-top:44px;padding:0 32px 8px;}
+        .sig-block{flex:1;text-align:center;}
+        .sig-line{border-top:1.5px solid #333;padding-top:8px;margin-top:40px;}
+        .sig-name{font-family:'Barlow Condensed',sans-serif;font-size:13px;font-weight:700;letter-spacing:.05em;}
+        .sig-role{font-family:'Barlow Condensed',sans-serif;font-size:10px;font-weight:600;color:#8B8FA8;text-transform:uppercase;letter-spacing:.12em;margin-top:2px;}
+        .footer{background:#1B1B2F;margin-top:32px;padding:12px 32px;display:flex;justify-content:space-between;align-items:center;}
+        .footer-brand{font-family:'Bebas Neue',sans-serif;font-size:13px;color:#F5A623;letter-spacing:.1em;}
+        .footer-note{font-family:'Barlow Condensed',sans-serif;font-size:10px;color:rgba(255,255,255,.45);letter-spacing:.08em;}
+        .print-btn-wrap{text-align:center;padding:20px;}
+        .print-btn{background:#2B2BA0;color:#fff;border:none;font-family:'Bebas Neue',sans-serif;font-size:18px;letter-spacing:.1em;padding:12px 40px;cursor:pointer;}
+        @media print{body{background:#fff;}.page{box-shadow:none;max-width:100%;margin:0;}.print-btn-wrap{display:none;}}
+    </style></head><body>
+    <div class="page">
+        <div class="header-band">
+            <div class="brand">TALLER TLACUILOS</div>
+            <div class="title">RECIBO DE AGUINALDO ${AGUINALDO_ANIO}</div>
+            <div class="emp-name">${p.nombre.toUpperCase()}</div>
+        </div>
+        <div class="meta">
+            <div><div class="meta-label">Fecha de ingreso</div><div class="meta-val">${ingFmt}</div></div>
+            <div><div class="meta-label">Salario diario</div><div class="meta-val">${fmtP(p.diario)}</div></div>
+            <div><div class="meta-label">Días trabajados en ${AGUINALDO_ANIO}</div><div class="meta-val">${c.dias}</div></div>
+        </div>
+        <div class="concept">
+            <table>
+                <tr><td>${concepto}</td><td class="r">${fmtP(c.monto)}</td></tr>
+                <tr><td style="color:#8B8FA8;font-size:12px;">Cálculo: salario diario × 15 días × ${c.dias}/365 días del año</td><td class="r"></td></tr>
+            </table>
+        </div>
+        <div class="total-band"><div class="total-lbl">TOTAL A PAGAR</div><div class="total-val">${fmtP(c.monto)}</div></div>
+        <div class="signatures">
+            <div class="sig-block"><div class="sig-line"><div class="sig-name">TALLER TLACUILOS</div><div class="sig-role">Empleador</div></div></div>
+            <div class="sig-block"><div class="sig-line"><div class="sig-name">${p.nombre.toUpperCase()}</div><div class="sig-role">Colaborador</div></div></div>
+        </div>
+        <div class="footer">
+            <div class="footer-brand">TALLER TLACUILOS — Recibo de Aguinaldo</div>
+            <div class="footer-note">Folio ${folio} · Generado el ${hoyFmt}</div>
+        </div>
+    </div>
+    <div class="print-btn-wrap"><button class="print-btn" onclick="window.print()">🖨 IMPRIMIR / GUARDAR PDF</button></div>
+    </body></html>`;
+    const win = window.open('', '_blank');
+    win.document.write(recibo);
+    win.document.close();
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('load', function () { if (typeof renderAguinaldo === 'function') renderAguinaldo(); });
 }
 
 function renderAdmin() {
