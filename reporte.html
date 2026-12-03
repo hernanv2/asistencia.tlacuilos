@@ -378,7 +378,7 @@
     <div class="section-head"><h2>🎄 AGUINALDO 2026</h2></div>
     <div class="config-box">
         <div id="aguinaldoBox"><p style="color:#888;">Cargando aguinaldo…</p></div>
-        <div class="config-note">Consulta interna: estos montos <strong>no</strong> aparecen en el recibo semanal. Cálculo (el de la hoja de aguinaldo de Hernán): 15 días de salario diario, proporcionales a los días trabajados dentro del año; si hubo cambio de sueldo en el año, cada tramo de salario suma su parte (como los renglones de «sueldo inicial» y «cambio de sueldo» de su hoja). El botón 🧾 de cada renglón genera su recibo de aguinaldo, con el mismo formato del recibo semanal, para el día del reparto.</div>
+        <div class="config-note">Consulta interna: estos montos <strong>no</strong> aparecen en el recibo semanal. Cálculo (Art. 87 LFT): 15 días del <strong>último salario diario registrado</strong>, proporcionales a los días trabajados <strong>dentro del año en curso</strong> — la fórmula es anual, no acumulativa: la fecha de ingreso solo se usa para la parte proporcional de quien lleva menos de 1 año. El botón 🧾 de cada renglón genera su recibo de aguinaldo, con el mismo formato del recibo semanal, para el día del reparto.</div>
     </div>
 
     <!-- EMPLEADOS -->
@@ -1259,27 +1259,18 @@ const AGUINALDO_DATOS = [
 ];
 
 function aguinaldoCalc(p, anio) {
+    // Fórmula ANUAL (Art. 87 LFT): 15 días del ÚLTIMO salario diario registrado,
+    // proporcionales a los días trabajados DENTRO del año en curso (no acumulativo
+    // desde el ingreso). La fecha de ingreso solo define la parte proporcional
+    // de quien lleva menos de 1 año. Decisión de Hernán, 3 dic 2026.
     const ini = new Date(anio, 0, 1, 12), fin = new Date(anio, 11, 31, 12);
     const ing = new Date(p.ingreso + 'T12:00:00');
     if (ing > fin) return { dias: 0, monto: 0, completo: false, detalle: [] };
-    const desde0 = ing > ini ? ing : ini;
-    const cortes = p.tramos
-        .map(t => ({ desde: new Date(t.desde + 'T12:00:00'), diario: t.diario }))
-        .filter(t => t.desde <= fin)
-        .sort((a, b) => a.desde - b.desde);
-    let monto = 0, diasTot = 0;
-    const detalle = [];
-    for (let k = 0; k < cortes.length; k++) {
-        const segIni = cortes[k].desde > desde0 ? cortes[k].desde : desde0;
-        const segFin = (k + 1 < cortes.length) ? new Date(cortes[k + 1].desde.getTime() - 86400000) : fin;
-        if (segFin < desde0 || segIni > fin) continue;
-        const d = Math.round((segFin - segIni) / 86400000) + 1;
-        if (d <= 0) continue;
-        const m = cortes[k].diario * 15 * d / 365;
-        monto += m; diasTot += d;
-        detalle.push({ diario: cortes[k].diario, dias: d, monto: m });
-    }
-    return { dias: diasTot, monto: monto, completo: diasTot >= 365, detalle: detalle };
+    const desde = ing > ini ? ing : ini;
+    const dias = Math.round((fin - desde) / 86400000) + 1;
+    const diario = p.tramos[p.tramos.length - 1].diario;
+    const monto = diario * 15 * dias / 365;
+    return { dias: dias, monto: monto, completo: dias >= 365, detalle: [ { diario: diario, dias: dias, monto: monto } ] };
 }
 
 function renderAguinaldo() {
@@ -1326,7 +1317,7 @@ function printAguinaldo(i) {
         ? `Aguinaldo ${AGUINALDO_ANIO} — 15 días de salario (año completo)`
         : `Aguinaldo ${AGUINALDO_ANIO} — proporcional (${c.dias} de 365 días trabajados)`;
     const detalleHtml = c.detalle.map(d =>
-        `<tr><td style="color:#8B8FA8;font-size:12px;">Tramo: salario diario ${fmtP(d.diario)} × 15 días × ${d.dias}/365 días</td><td class="r" style="color:#8B8FA8;font-size:12px;">${fmtP(d.monto)}</td></tr>`
+        `<tr><td style="color:#8B8FA8;font-size:12px;">Cálculo: último salario diario ${fmtP(d.diario)} × 15 días × ${d.dias}/365 días del año</td><td class="r" style="color:#8B8FA8;font-size:12px;">${fmtP(d.monto)}</td></tr>`
     ).join('');
     const recibo = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
     <title>Recibo de Aguinaldo — ${p.nombre}</title>
