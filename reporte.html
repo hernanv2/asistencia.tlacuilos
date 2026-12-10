@@ -464,7 +464,7 @@ function guardarSalario(nombre, nuevoSemanal) {
 // TRABAJADORES EXTERNOS (sin checador)
 // No marcan entrada/salida con PIN (horarios variables, p. ej. trabajo
 // en casa): sus días laborables cuentan como CUMPLIDOS con el horario
-// oficial (puntuales; suman al bono como cualquier día trabajado).
+// oficial. OJO: los externos NO reciben bono de puntualidad.
 // Si un día tienen ENTRADA registrada, el registro manda y se procesa
 // normal. La lista se ajusta en ADMINISTRAR (checkbox «externo») y se
 // guarda en localStorage 'tlacuilosExternos'; EXTERNOS_BASE es el
@@ -718,7 +718,8 @@ function procesarEmpleado(nombre, regs) {
     // Feriado: día cumplido para el bono (suma a diasReg y diasPunt).
     // Vacaciones: el salario sí se paga, pero NO suman al bono.
     const pagoBase = (diasReg > 0 || diasVac > 0 || diasEnf > 0) ? cfg.semanal : 0;
-    const tieneBono = (diasReg + diasFer) >= DIAS_BONO && (diasPunt + diasFer) >= DIAS_BONO;
+    // Los trabajadores externos NO reciben bono de puntualidad (regla de Hernán, 10 dic 2026).
+    const tieneBono = !esExterno(nombre) && (diasReg + diasFer) >= DIAS_BONO && (diasPunt + diasFer) >= DIAS_BONO;
     // Bono override por nombre (localStorage)
     const bonoOverrides = JSON.parse(localStorage.getItem('tlacuilosBonos') || '{}');
     const bonoValor = bonoOverrides[nombre] !== undefined ? bonoOverrides[nombre] : BONO;
