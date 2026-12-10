@@ -418,6 +418,7 @@ const EMPLEADOS_BASE = {
     'Brandon Soto':     { semanal: 2800, porHora: 50.00,  color: '#2DB87A' },
     'Benjamín Álvarez': { semanal: 2500, porHora: 44.60,  color: '#E03535' },
     'Hernán Vázquez':   { semanal: 6000, porHora: 107.14, color: '#9333ea' },
+    'Lupita':           { semanal: 3000, porHora: 53.57,  color: '#0EA5A5' },
 };
 
 // Carga sobreescrituras guardadas (salarios modificados por el admin)
@@ -457,6 +458,31 @@ function guardarSalario(nombre, nuevoSemanal) {
     overrides[nombre] = nuevoSemanal;
     localStorage.setItem('tlacuilosSalarios', JSON.stringify(overrides));
     renderReporte(registrosGlobales);
+}
+
+// =============================================
+// TRABAJADORES EXTERNOS (sin checador)
+// No marcan entrada/salida con PIN (horarios variables, p. ej. trabajo
+// en casa): sus días laborables cuentan como CUMPLIDOS con el horario
+// oficial (puntuales; suman al bono como cualquier día trabajado).
+// Si un día tienen ENTRADA registrada, el registro manda y se procesa
+// normal. La lista se ajusta en ADMINISTRAR (checkbox «externo») y se
+// guarda en localStorage 'tlacuilosExternos'; EXTERNOS_BASE es el
+// valor inicial. Para que alguien deje de ser externo y cheque, hay
+// que quitarle la marca y darle de alta un PIN en la pestaña PINES.
+// =============================================
+const EXTERNOS_BASE = ['Lupita'];
+function getExternos() {
+    try {
+        const g = JSON.parse(localStorage.getItem('tlacuilosExternos') || 'null');
+        return Array.isArray(g) ? g : EXTERNOS_BASE.slice();
+    } catch (e) { return EXTERNOS_BASE.slice(); }
+}
+function esExterno(nombre) { return getExternos().indexOf(nombre) !== -1; }
+function setExterno(nombre, on) {
+    let lista = getExternos();
+    lista = on ? Array.from(new Set(lista.concat([nombre]))) : lista.filter(n => n !== nombre);
+    localStorage.setItem('tlacuilosExternos', JSON.stringify(lista));
 }
 
 const HORARIO = {
@@ -633,6 +659,14 @@ function procesarEmpleado(nombre, regs) {
                 detalles.push({dia, dow, key, estado:'descanso', mins:0, extra:0, puntual:false, entrada:null, salida:null});
                 return;
             }
+            if (esExterno(nombre)) {
+                // Trabajador externo (sin checador): día cumplido con el horario oficial
+                const minsHor = (hor.salida.h*60+hor.salida.m) - (hor.entrada.h*60+hor.entrada.m) - hor.comida;
+                diasLab++; diasReg++; diasPunt++; totalMins += minsHor;
+                const fmtHora = t => String(t.h).padStart(2,'0') + ':' + String(t.m).padStart(2,'0');
+                detalles.push({dia, dow, key, estado:'externo', mins:minsHor, extra:0, puntual:true, entrada:fmtHora(hor.entrada), salida:fmtHora(hor.salida)});
+                return;
+            }
             diasLab++;
             detalles.push({dia, dow, key, estado:'ausente', mins:0, extra:0, puntual:false, entrada:null, salida:null});
             return;
@@ -802,6 +836,8 @@ function printReceipt(d) {
             rowsHtml += `<tr class="row-${i%2===0?'even':'odd'}"><td class="day-cell"><span class="day-dot" style="background:#8E44AD"></span>${diaNom}</td><td>—</td><td>—</td><td>—</td><td>—</td><td style="color:#8E44AD;font-weight:600">🤒 Enfermedad</td></tr>`;
         } else if (r.estado==='descanso') {
             rowsHtml += `<tr class="row-${i%2===0?'even':'odd'}"><td class="day-cell"><span class="day-dot" style="background:#B0B7C9"></span>${diaNom}</td><td>—</td><td>—</td><td>—</td><td>—</td><td style="color:#5D6D7E;font-weight:600">Descanso</td></tr>`;
+        } else if (r.estado==='externo') {
+            rowsHtml += `<tr class="row-${i%2===0?'even':'odd'}"><td class="day-cell"><span class="day-dot" style="background:#0EA5A5"></span>${diaNom}</td><td>${r.entrada}</td><td>${r.salida}</td><td><b>${fmtH(r.mins/60)}</b></td><td>—</td><td style="color:#0EA5A5;font-weight:600">🏠 Externo ✓</td></tr>`;
         } else if (r.estado==='ausente') {
             const futuro = r.dia > new Date() && r.dia.toDateString() !== new Date().toDateString();
             const label = futuro ? 'Pendiente' : 'Ausente';
@@ -1006,6 +1042,9 @@ function renderEmp(d) {
         }
         if (r.estado==='descanso') {
             return `<tr><td>${diaNom}</td><td class="dim">–</td><td class="dim">–</td><td class="dim">–</td><td class="dim">–</td><td style="color:#5D6D7E;font-weight:600">Descanso</td><td class="dim">–</td></tr>`;
+        }
+        if (r.estado==='externo') {
+            return `<tr><td>${diaNom}</td><td class="mono">${r.entrada}</td><td class="mono">${r.salida}</td><td class="mono">${fmtH(r.mins/60)}</td><td class="dim">–</td><td style="color:#0EA5A5;font-weight:600">🏠 Externo</td><td class="ok">✓</td></tr>`;
         }
         if (r.estado==='ausente') {
             const futuro = r.dia > new Date() && r.dia.toDateString() !== new Date().toDateString();
@@ -1242,6 +1281,21 @@ async function adminAgregarEmpleado() {
     if (adminResultado(res)) { alert('✓ Empleado agregado'); cargarDatos(); }
 }
 
+// Trabajador externo (sin checador): se guarda en este navegador
+// (localStorage). Al activarlo, la persona deja de necesitar PIN y
+// sus días cuentan como cumplidos; al desactivarlo, volverá a checar
+// y necesitará un PIN dado de alta en la pestaña PINES de la hoja.
+function adminToggleExterno(idx) {
+    const e = empleadosGlobales[idx];
+    if (!e) return;
+    const on = document.getElementById('adm-emp-ext-' + idx).checked;
+    setExterno(e.nombre, on);
+    if (typeof renderReporte === 'function') renderReporte(registrosGlobales);
+    alert(on
+        ? `✓ ${e.nombre} queda como trabajador EXTERNO: no checa con PIN y sus días laborables cuentan como cumplidos.`
+        : `✓ ${e.nombre} ya no es externo: para checar necesitará un PIN en la pestaña PINES.`);
+}
+
 // =============================================
 // AGUINALDO — consulta interna (NO sale en el recibo semanal)
 // Datos de la hoja "CALULO AGUINALDO TALCUILOS" de Hernán (pestaña 2025):
@@ -1411,7 +1465,7 @@ function renderAdmin() {
     const lem = document.getElementById('adm-emp-list');
     if (lem) {
         lem.innerHTML = empleadosGlobales.length
-            ? empleadosGlobales.map((e, i) => `<div class="admin-item"><span>${e.nombre}${e.activo ? '' : ' (inactivo)'}</span><span>Salario $<input type="number" id="adm-emp-sal-${i}" value="${e.salario}"> <label><input type="checkbox" id="adm-emp-act-${i}" ${e.activo ? 'checked' : ''}> activo</label> <button class="btn-quitar" style="border-color:var(--naranja);color:var(--naranja)" onclick="adminGuardarEmpleado(${i})">GUARDAR</button></span></div>`).join('')
+            ? empleadosGlobales.map((e, i) => `<div class="admin-item"><span>${e.nombre}${e.activo ? '' : ' (inactivo)'}</span><span>Salario $<input type="number" id="adm-emp-sal-${i}" value="${e.salario}"> <label><input type="checkbox" id="adm-emp-act-${i}" ${e.activo ? 'checked' : ''}> activo</label> <label title="Trabajador externo: no checa con PIN; sus días laborables cuentan como cumplidos con el horario oficial"><input type="checkbox" id="adm-emp-ext-${i}" ${esExterno(e.nombre) ? 'checked' : ''} onchange="adminToggleExterno(${i})"> externo (sin checador)</label> <button class="btn-quitar" style="border-color:var(--naranja);color:var(--naranja)" onclick="adminGuardarEmpleado(${i})">GUARDAR</button></span></div>`).join('')
             : '<div class="admin-item"><span>La nómina se administra aquí cuando el Apps Script esté en la v3. Mientras tanto rigen los salarios base de la página.</span></div>';
     }
 }
