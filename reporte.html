@@ -327,21 +327,7 @@
     <!-- CONFIGURACIÓN -->
     <div class="section-head"><h2>⚙ CONFIGURACIÓN</h2></div>
     <div class="config-box">
-        <div class="config-row">
-            <div class="config-field">
-                <label>URL Google Apps Script</label>
-                <input type="text" id="scriptUrl" placeholder="https://script.google.com/macros/s/…/exec">
-            </div>
-            <button class="btn-guardar" onclick="guardarConfig()">GUARDAR Y CONECTAR</button>
-        </div>
-        <div class="config-note">
-            <strong>Cómo configurar en 5 pasos:</strong><br>
-            1. Abre <a href="https://sheets.google.com" target="_blank" style="color:var(--naranja)">Google Sheets</a> → crea una hoja llamada <code>Registros</code> con columnas: <code>Nombre | Tipo | Fecha | Hora | Timestamp | UbicacionURL</code><br>
-            2. Ve a <strong>Extensiones → Apps Script</strong>, pega el código del archivo <code>apps-script.gs</code> y guarda<br>
-            3. Haz clic en <strong>Implementar → Nueva implementación → Aplicación web</strong><br>
-            4. Elige "Acceso: Cualquier usuario" → Implementar → Copia la URL<br>
-            5. Pega la URL arriba y en la variable <code>APPS_SCRIPT_URL</code> del <code>index.html</code>
-        </div>
+        <div class="config-note">La conexión con Google Sheets está integrada y los datos solo se cargan tras ENTRAR con la clave de administrador.</div>
     </div>
 
 
@@ -1152,14 +1138,16 @@ async function cargarDatos() {
 
     document.getElementById('loading').classList.add('show');
     try {
-        const [d, df, dv, de, dem] = await Promise.all([
-            fetch(`${url}?action=getAll`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
-            fetch(`${url}?action=feriados`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
-            fetch(`${url}?action=vacaciones`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
-            fetch(`${url}?action=enfermedad`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
-            fetch(`${url}?action=empleados`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
+        const [d, df, dv, de, dem, dag] = await Promise.all([
+            fetch(`${url}?action=getAll&key=${encodeURIComponent(claveAdmin)}`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
+            fetch(`${url}?action=feriados&key=${encodeURIComponent(claveAdmin)}`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
+            fetch(`${url}?action=vacaciones&key=${encodeURIComponent(claveAdmin)}`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
+            fetch(`${url}?action=enfermedad&key=${encodeURIComponent(claveAdmin)}`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
+            fetch(`${url}?action=empleados&key=${encodeURIComponent(claveAdmin)}`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
+            fetch(`${url}?action=aguinaldo&key=${encodeURIComponent(claveAdmin)}`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
         ]);
         if (d && d.registros) { registrosGlobales = d.registros; }
+        if (dag && dag.aguinaldo) { AGUINALDO_DATOS = dag.aguinaldo; }
         feriadosGlobales = (df && df.feriados) || [];
         vacacionesGlobales = (dv && dv.vacaciones) || [];
         enfermedadGlobales = (de && de.enfermedad) || [];
@@ -1174,16 +1162,8 @@ async function cargarDatos() {
     }
 }
 
-function guardarConfig() {
-    const url = document.getElementById('scriptUrl').value.trim();
-    if (!url) { alert('Pega la URL de tu Apps Script'); return; }
-    localStorage.setItem('tlacuilosScript', url);
-    cargarDatos();
-}
-
 const APPS_SCRIPT_URL_DEFAULT = 'https://script.google.com/macros/s/AKfycbxntIk9VDpUVv2T0WlLMJcXvaf0QmdLdTBoxAfXi_a_znnT1OyVMut65ifX2TExjBZO/exec';
 const savedUrl = localStorage.getItem('tlacuilosScript') || APPS_SCRIPT_URL_DEFAULT;
-document.getElementById('scriptUrl').value = savedUrl;
 if (!localStorage.getItem('tlacuilosScript')) {
     localStorage.setItem('tlacuilosScript', APPS_SCRIPT_URL_DEFAULT);
 }
@@ -1236,7 +1216,7 @@ function adminFechaDeInput(v) {
 async function adminCall(params) {
     const url = localStorage.getItem('tlacuilosScript');
     if (!url) { alert('Primero guarda la URL del Apps Script en Configuración.'); return null; }
-    const qs = new URLSearchParams(Object.assign({}, params, { pass: PASS_ADMIN })).toString();
+    const qs = new URLSearchParams(Object.assign({}, params, { pass: claveAdmin })).toString();
     try {
         const r = await fetch(`${url}?${qs}`, { cache: 'no-store' });
         return await r.json();
@@ -1305,13 +1285,7 @@ function adminToggleExterno(idx) {
 // proporcional a los días trabajados DENTRO del año.
 // =============================================
 const AGUINALDO_ANIO = 2026;
-const AGUINALDO_DATOS = [
-    { nombre: 'Manuel Pineda',    ingreso: '2023-01-23', tramos: [ { desde: '2023-01-23', diario: 428.57 }, { desde: '2026-01-10', diario: 642.86 } ] },
-    { nombre: 'Carlos Sierra',    ingreso: '2025-03-01', tramos: [ { desde: '2025-03-01', diario: 357.14 }, { desde: '2026-01-10', diario: 500.00 } ] },
-    { nombre: 'Brandon Soto',     ingreso: '2025-07-10', tramos: [ { desde: '2025-07-10', diario: 357.14 }, { desde: '2026-01-10', diario: 400.00 }, { desde: '2026-06-17', diario: 442.86 } ] },
-    { nombre: 'Benjamín Álvarez', ingreso: '2026-04-14', tramos: [ { desde: '2026-04-14', diario: 357.14 } ] },
-    { nombre: 'Lupita',           ingreso: '2025-06-23', tramos: [ { desde: '2025-06-23', diario: 428.57 } ] },
-];
+let AGUINALDO_DATOS = []; // se llena desde el Apps Script (action=aguinaldo) solo tras ENTRAR con clave
 
 function aguinaldoCalc(p, anio) {
     // Fórmula ANUAL (Art. 87 LFT): 15 días del ÚLTIMO salario diario registrado,
@@ -1474,12 +1448,12 @@ function renderAdmin() {
 // =============================================
 // SISTEMA DE ACCESO CON CONTRASEÑA
 // =============================================
-const PASS_ADMIN = 'Acc3s0T1m3Tlac26_';
+let claveAdmin = ''; // clave validada contra el servidor al ENTRAR (ya no vive en el código)
 let intentosFallidos = 0;
 const MAX_INTENTOS = 5;
 let bloqueadoHasta = null;
 
-function verificarPass() {
+async function verificarPass() {
     const lockScreen = document.getElementById('lockScreen');
     const input      = document.getElementById('passwordInput');
     const errorMsg   = document.getElementById('errorMsg');
@@ -1494,8 +1468,19 @@ function verificarPass() {
     }
 
     const ingresada = input.value.trim();
+    if (!ingresada) return;
 
-    if (ingresada === PASS_ADMIN) {
+    const urlDatos = localStorage.getItem('tlacuilosScript') || APPS_SCRIPT_URL_DEFAULT;
+    let accesoOk = false;
+    try {
+        const r = await fetch(`${urlDatos}?action=getAll&key=${encodeURIComponent(ingresada)}`, { cache: 'no-store' });
+        const d = await r.json();
+        accesoOk = !!(d && d.registros);
+    } catch (e) { accesoOk = false; }
+
+    if (accesoOk) {
+        claveAdmin = ingresada;
+        input.value = '';
         lockScreen.style.opacity = '0';
         lockScreen.style.transition = 'opacity 0.3s';
         setTimeout(() => { lockScreen.style.display = 'none'; }, 300);
