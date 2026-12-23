@@ -360,6 +360,18 @@
         <div class="config-note">Vacaciones y enfermedad: el salario sí se paga y el día <strong>no cuenta como falta</strong>, pero tampoco suma para el bono de puntualidad. Todo se guarda en la hoja de cálculo (pestañas VACACIONES, ENFERMEDAD y EMPLEADOS). Los botones necesitan el Apps Script actualizado a la v3.</div>
     </div>
 
+    <!-- REGISTRO DE JORNADA EXPORTABLE -->
+    <div class="section-head"><h2>📋 REGISTRO DE JORNADA</h2></div>
+    <div class="config-box">
+        <div class="config-row">
+            <div class="config-field"><label>Desde</label><input type="date" id="jornada-desde" value="2027-01-01"></div>
+            <div class="config-field"><label>Hasta</label><input type="date" id="jornada-hasta"></div>
+            <button class="btn-guardar" onclick="exportarJornada()">⬇ EXPORTAR CSV</button>
+        </div>
+        <div class="config-note">Archivo con el historial de entradas y salidas por trabajador (fecha, hora de entrada y hora de salida), listo para entregarlo cuando se pida. No incluye PIN ni credenciales. El registro formal empieza el 1 de enero de 2027; el rango se puede cambiar para consultar fechas anteriores.</div>
+        <div class="admin-list" id="jornada-resumen"></div>
+    </div>
+
     <!-- AGUINALDO (consulta interna) -->
     <div class="section-head"><h2>🎄 AGUINALDO 2026</h2></div>
     <div class="config-box">
@@ -1202,6 +1214,50 @@ function cargarDemo() {
 // Inicial
 renderReporte([]);
 
+
+// =============================================
+// REGISTRO DE JORNADA EXPORTABLE
+// Un renglón por trabajador y día: primera ENTRADA y última SALIDA
+// de registrosGlobales. Sin PIN ni credenciales.
+// =============================================
+function exportarJornada() {
+    const desde = document.getElementById('jornada-desde').value;
+    const hasta = document.getElementById('jornada-hasta').value;
+    const porDia = {};
+    (registrosGlobales || []).forEach(r => {
+        if (!r || !r.nombre || !r.fecha || !r.hora) return;
+        const k = r.nombre + '|' + r.fecha;
+        if (!porDia[k]) porDia[k] = { nombre: r.nombre, fecha: r.fecha, entradas: [], salidas: [] };
+        if (r.tipo === 'ENTRADA') porDia[k].entradas.push(r.hora);
+        else porDia[k].salidas.push(r.hora);
+    });
+    const aISO = f => { const p = f.split('/'); return p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : f; };
+    let filas = Object.values(porDia).map(d => ({
+        nombre: d.nombre,
+        fecha: d.fecha,
+        iso: aISO(d.fecha),
+        entrada: d.entradas.length ? d.entradas.sort()[0] : '',
+        salida: d.salidas.length ? d.salidas.sort()[d.salidas.length - 1] : ''
+    }));
+    if (desde) filas = filas.filter(f => f.iso >= desde);
+    if (hasta) filas = filas.filter(f => f.iso <= hasta);
+    filas.sort((a, b) => a.iso.localeCompare(b.iso) || a.nombre.localeCompare(b.nombre));
+    const esc = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const csv = '﻿' + 'Trabajador,Fecha,Hora de entrada,Hora de salida\r\n' +
+        filas.map(f => [f.nombre, f.fecha, f.entrada, f.salida].map(esc).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `registro-jornada-${desde || 'inicio'}-a-${hasta || 'hoy'}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(a.href);
+    const res = document.getElementById('jornada-resumen');
+    if (res) res.textContent = filas.length
+        ? `✓ Archivo generado con ${filas.length} días registrados.`
+        : 'Sin registros en ese rango de fechas.';
+}
 
 // =============================================
 // ADMINISTRAR (v3): vacaciones, enfermedad y empleados
