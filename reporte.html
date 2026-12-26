@@ -374,6 +374,18 @@
             <button class="btn-guardar" onclick="adminGuardarPeriodo('dado')">GUARDAR</button>
         </div>
         <div class="admin-list" id="adm-dad-list"></div>
+        <div class="admin-sub" style="margin-top:20px;">🏅 Reglas del bono</div>
+        <div class="config-row">
+            <div class="config-field"><label>Reglas nuevas desde la semana del lunes</label><input type="date" id="bono-cfg-desde" onchange="bonoGuardarFecha(this.value)"></div>
+            <div class="config-field"><label>Entrada máxima lun-vie</label><input type="time" step="1" id="bono-cfg-limlv" onchange="finGuardarCfg('bonoLimLV', this.value)"></div>
+            <div class="config-field"><label>Entrada máxima sábado</label><input type="time" step="1" id="bono-cfg-limsab" onchange="finGuardarCfg('bonoLimSab', this.value)"></div>
+        </div>
+        <div class="config-row">
+            <div class="config-field"><label>% del bono con festivo</label><input type="number" min="0" max="100" id="bono-cfg-pctfer" style="width:70px" onchange="finGuardarCfg('bonoPctFer', this.value)"></div>
+            <div class="config-field"><label>% del bono con vacaciones</label><input type="number" min="0" max="100" id="bono-cfg-pctvac" style="width:70px" onchange="finGuardarCfg('bonoPctVac', this.value)"></div>
+            <div class="config-field"><label>Días trabajados mínimos con vacaciones</label><input type="number" min="1" max="6" id="bono-cfg-minvac" style="width:70px" onchange="finGuardarCfg('bonoMinVac', this.value)"></div>
+        </div>
+        <div class="config-note" style="margin-top:6px;">Desde esa semana: puntual es entrar a más tardar a la hora de arriba. Una incapacidad o un día dado por el taller (puente o baja demanda) deja la semana sin bono. Un festivo entre semana deja el bono al % de arriba y se cumplen los días que quedan. Con vacaciones, si trabajó al menos los días mínimos, el bono va al % de arriba; si trabajó menos, no hay bono. Festivo y vacaciones juntos: se usa el % más bajo, una sola vez. Las semanas anteriores se calculan como en la v5. Se guarda en la hoja (pestaña CONFIG).</div>
         <div class="admin-sub" style="margin-top:20px;">💲 Salario nuevo con fecha</div>
         <div class="config-row">
             <div class="config-field"><label>Empleado</label><select id="adm-sal-emp"></select></div>
@@ -395,7 +407,7 @@
             <div class="config-field"><label>Salario semanal</label><input type="number" id="adm-new-salario" placeholder="Ej. 3000"></div>
             <button class="btn-guardar" onclick="adminAgregarEmpleado()">AGREGAR</button>
         </div>
-        <div class="config-note">Vacaciones y enfermedad: el salario sí se paga y el día <strong>no cuenta como falta</strong>, pero tampoco suma para el bono de puntualidad.<br>Faltas: el día <strong>NO se paga</strong> (se descuenta el salario semanal ÷ 6 por cada día de falta) y no suma al bono.<br>Incapacidad: salario completo, no es falta, no suma al bono.<br>Días dados: día dado por el patrón — se paga completo, se muestra como asistencia normal (sin ninguna marca) y no suma al bono.<br>Todo se guarda en la hoja de cálculo (pestañas VACACIONES, ENFERMEDAD, FALTAS, INCAPACIDAD, DADOS y EMPLEADOS). Los botones necesitan el Apps Script actualizado a la v5.</div>
+        <div class="config-note">Vacaciones y enfermedad: el salario sí se paga y el día <strong>no cuenta como falta</strong>, pero tampoco suma para el bono de puntualidad.<br>Faltas: el día <strong>NO se paga</strong> (se descuenta el salario semanal ÷ 6 por cada día de falta) y no suma al bono.<br>Incapacidad: salario completo, no es falta, no suma al bono.<br>Días dados: día dado por el taller (puente o baja demanda) — se paga completo y se muestra como asistencia normal (sin ninguna marca). Con las reglas nuevas del bono, deja la semana sin bono.<br>Todo se guarda en la hoja de cálculo (pestañas VACACIONES, ENFERMEDAD, FALTAS, INCAPACIDAD, DADOS y EMPLEADOS). Los botones necesitan el Apps Script actualizado a la v5.</div>
     </div>
 
     <!-- REGISTRO DE JORNADA EXPORTABLE -->
@@ -595,6 +607,84 @@ function salarioVigente(nombre, fecha, base) {
 // por el patrón: salario completo, no suma al bono y se muestra
 // EXACTAMENTE como asistencia normal («Asistencia», sin marca).
 // =============================================
+// =============================================
+// REGLAS DEL BONO (v6, 26 dic 2026, reglas de Hernán)
+// Desde la semana cuyo lunes es >= fin.bonoDesde (por defecto 21/12/2026):
+//  · Puntual = entrada a más tardar 10:05:00 lun-vie y 09:05:00 sábado (ajustable).
+//  · Incapacidad o día dado (descanso decidido por el taller, por puente o baja demanda) en la
+//    semana → sin bono.
+//  · Festivo de lunes a viernes → bono al 50% (ajustable); se cumplen los días que quedan.
+//  · Vacaciones de lunes a viernes → con al menos 3 días trabajados (ajustable) 50%; con menos, sin bono.
+//  · Festivo y vacaciones juntos → 50% (no se multiplican).
+//  · Externos → sin bono. Semana sin ningún día trabajado → sin bono.
+//  · Días a cumplir: DIAS_BONO (5) menos festivos y vacaciones; con vacaciones nunca menos de 3.
+//    Hay que tener esos días con entrada y esos días puntuales (como antes).
+// Antes de esa fecha: regla de la v5 tal cual (feriado suma como día cumplido; dados no suman).
+// =============================================
+const BONO_CFG_DEFECTO = { desde: '21/12/2026', limLV: '10:05:00', limSab: '09:05:00', pctFer: 50, pctVac: 50, minVac: 3 };
+function bonoCfg() {
+    let c = {};
+    try { c = FIN_CFG.bono || {}; } catch (e) {}
+    return Object.assign({}, BONO_CFG_DEFECTO, c);
+}
+function reglasBonoNuevas(lunes) {
+    const d = parseFecha_(bonoCfg().desde);
+    if (!d) return false;
+    const l = new Date(lunes); l.setHours(12, 0, 0, 0); d.setHours(0, 0, 0, 0);
+    return l >= d;
+}
+function horaASeg_(t) {
+    const p = String(t || '').split(':').map(Number);
+    if (p.length < 2 || p.some(isNaN)) return null;
+    return p[0] * 3600 + p[1] * 60 + (p[2] || 0);
+}
+function limitePuntualidad(dia, dow, hor) {
+    const lun = new Date(dia); lun.setDate(dia.getDate() - ((dow + 6) % 7));
+    if (reglasBonoNuevas(lun)) {
+        const c = bonoCfg();
+        const seg = horaASeg_(dow === 6 || dow === 0 ? c.limSab : c.limLV);
+        if (seg !== null) {
+            const lim = new Date(dia); lim.setHours(0, 0, 0, 0);
+            lim.setSeconds(seg);
+            lim.setMilliseconds(999); // "a más tardar 10:05:00" incluye ese segundo completo
+            return lim;
+        }
+    }
+    const lim = new Date(dia); lim.setHours(hor.entrada.h, hor.entrada.m + TOL_PUNTUAL, 0, 0);
+    return lim;
+}
+function evaluarBono(nombre, detalles, diasReg, diasPunt, diasFer, lunes) {
+    if (esExterno(nombre)) return { pct: 0, motivo: 'externo' };
+    if (!reglasBonoNuevas(lunes)) {
+        const ok = (diasReg + diasFer) >= DIAS_BONO && (diasPunt + diasFer) >= DIAS_BONO;
+        return { pct: ok ? 100 : 0, motivo: ok ? '' : 'días' };
+    }
+    const c = bonoCfg();
+    const lv = r => r.dow >= 1 && r.dow <= 5;
+    if (detalles.some(r => r.estado === 'incapacidad')) return { pct: 0, motivo: 'incapacidad' };
+    if (detalles.some(r => r.estado === 'dado')) return { pct: 0, motivo: 'día dado' };
+    if (diasReg === 0) return { pct: 0, motivo: 'sin días trabajados' };
+    const nFer = detalles.filter(r => lv(r) && esFeriado(r.key)).length;
+    const nVac = detalles.filter(r => lv(r) && r.estado === 'vacaciones').length;
+    let pct = 100, req = DIAS_BONO - nFer;
+    if (nFer > 0) pct = Math.min(pct, Number(c.pctFer));
+    if (nVac > 0) {
+        const minVac = Number(c.minVac) || 3;
+        if (diasReg < minVac) return { pct: 0, motivo: 'vacaciones' };
+        pct = Math.min(pct, Number(c.pctVac));
+        req = Math.max(minVac, req - nVac);
+    }
+    req = Math.max(1, req);
+    // feriado trabajado: la entrada ya cuenta en diasReg/diasPunt
+    if (diasReg < req) return { pct: 0, motivo: 'días' };
+    if (diasPunt < req) return { pct: 0, motivo: 'puntualidad' };
+    if (isNaN(pct) || pct < 0) pct = 0;
+    return { pct: Math.min(pct, 100), motivo: pct < 100 ? (nVac > 0 ? 'vacaciones' : 'festivo') : '' };
+}
+function bonoEtiqueta(d) {
+    if (!d.tieneBono) return '✗ SIN BONO' + (d.bonoMotivo && d.bonoMotivo !== 'días' && d.bonoMotivo !== 'puntualidad' ? ' (' + d.bonoMotivo + ')' : '');
+    return '✓ BONO' + (d.bonoPct !== undefined && d.bonoPct < 100 ? ' ' + d.bonoPct + '%' : '');
+}
 function parseFecha_(s) {
     const p = String(s || '').split('/');
     if (p.length !== 3) return null;
@@ -804,7 +894,7 @@ function procesarEmpleado(nombre, regs) {
         const salReg = datoDia.salidas.length ? datoDia.salidas.sort((a,b)=>b.hora.localeCompare(a.hora))[0] : null;
         let entDt  = parseDT(entReg.fecha, entReg.hora);
 
-        const limPunt = new Date(dia); limPunt.setHours(hor.entrada.h, hor.entrada.m+TOL_PUNTUAL, 0, 0);
+        const limPunt = limitePuntualidad(dia, dow, hor);
         const puntual = entDt <= limPunt;
         if (puntual) {
             // Redondear entrada a hora oficial para no generar horas extra incorrectas
@@ -852,16 +942,20 @@ function procesarEmpleado(nombre, regs) {
     const descFaltas = Math.min(diasFalta * (cfg.semanal / 6), pagoBaseBruto);
     const pagoBase = pagoBaseBruto - descFaltas;
     // Los trabajadores externos NO reciben bono de puntualidad (regla de Hernán, 10 dic 2026).
-    const tieneBono = !esExterno(nombre) && (diasReg + diasFer) >= DIAS_BONO && (diasPunt + diasFer) >= DIAS_BONO;
+    // v6: reglas del bono. Antes de la fecha de inicio (ADMINISTRAR > Reglas del bono) se usa la
+    // regla de la v5; desde esa fecha, las reglas nuevas de Hernán (26 dic 2026). Ver evaluarBono().
+    const evalBono = evaluarBono(nombre, detalles, diasReg, diasPunt, diasFer, lunes);
+    const tieneBono = evalBono.pct > 0;
     // Bono override por nombre (localStorage)
     const bonoOverrides = JSON.parse(localStorage.getItem('tlacuilosBonos') || '{}');
     const bonoValor = bonoOverrides[nombre] !== undefined ? bonoOverrides[nombre] : (cfg.bonoHoja !== undefined && !isNaN(cfg.bonoHoja) ? cfg.bonoHoja : BONO);
-    const bonoPag   = tieneBono ? bonoValor : 0;
+    const bonoPag   = tieneBono ? Math.round(bonoValor * evalBono.pct) / 100 : 0;
+    const bonoPct = evalBono.pct, bonoMotivo = evalBono.motivo;
     // v6: días sin checada ni periodo capturado (ya pasados). Hoy se pagan completos: se avisa en la tarjeta.
     const diasAusente = detalles.filter(r => r.estado === 'ausente').length;
     const totalPago = pagoBase + pagoExtra + bonoPag;
 
-    return { nombre, cfg, detalles, horasTrab, horasExtra, diasReg, diasLab, diasPunt, diasFer, diasVac, diasEnf, diasFalta, diasIncap, diasDado, diasAusente, descFaltas, pagoBase, pagoExtra, bonoPag, totalPago, tieneBono, extraDetalle };
+    return { nombre, cfg, detalles, horasTrab, horasExtra, diasReg, diasLab, diasPunt, diasFer, diasVac, diasEnf, diasFalta, diasIncap, diasDado, diasAusente, descFaltas, pagoBase, pagoExtra, bonoPag, totalPago, tieneBono, bonoPct, bonoMotivo, extraDetalle };
 }
 
 // =============================================
@@ -1134,7 +1228,7 @@ function printReceipt(d) {
                 <div class="meta-item"><div class="meta-label">Per\u00edodo</div><div class="meta-val">${periodoStr}</div></div>
                 <div class="meta-item"><div class="meta-label">Salario Semanal</div><div class="meta-val">${fmtP(cfg.semanal)}</div></div>
                 <div class="meta-item"><div class="meta-label">D\u00edas trabajados</div><div class="meta-val">${diasReg} de ${diasLab}</div></div>
-                <div class="meta-item"><div class="meta-label">Puntualidad</div><div class="meta-val" style="color:${tieneBono?'#27AE60':'#E67E22'}">${diasPunt} d\u00edas${tieneBono?' \u2713 BONO':''}</div></div>
+                <div class="meta-item"><div class="meta-label">Puntualidad</div><div class="meta-val" style="color:${tieneBono?'#27AE60':'#E67E22'}">${diasPunt} d\u00edas${tieneBono?' '+bonoEtiqueta(d):''}</div></div>
             </div>
         </div>
         <div class="content">
@@ -1226,7 +1320,7 @@ function renderEmp(d) {
                 <div class="emp-avatar" style="background:${cfg.color}22;color:${cfg.color};border:2px solid ${cfg.color}55;">${ini}</div>
                 <div>
                     <div class="emp-name">${esc(nombre)}</div>
-                    <div class="emp-meta">${diasReg}/${diasLab} días${excTxt?` &nbsp;·&nbsp; ${excTxt}`:''}${(d.diasAusente||0)>0?` &nbsp;·&nbsp; <span style="color:var(--rojo);font-weight:700" title="Días sin checada y sin falta, vacaciones ni incapacidad capturada. Hoy se pagan completos.">⚠ ${d.diasAusente} sin capturar</span>`:''} &nbsp;·&nbsp; <span class="bono-badge ${tieneBono?'bono-si':'bono-no'}">${tieneBono?'✓ BONO':'✗ SIN BONO'}</span></div>
+                    <div class="emp-meta">${diasReg}/${diasLab} días${excTxt?` &nbsp;·&nbsp; ${excTxt}`:''}${(d.diasAusente||0)>0?` &nbsp;·&nbsp; <span style="color:var(--rojo);font-weight:700" title="Días sin checada y sin falta, vacaciones ni incapacidad capturada. Hoy se pagan completos.">⚠ ${d.diasAusente} sin capturar</span>`:''} &nbsp;·&nbsp; <span class="bono-badge ${tieneBono?'bono-si':'bono-no'}">${esc(bonoEtiqueta(d))}</span></div>
                 </div>
             </div>
             <div class="emp-stats">
@@ -1739,8 +1833,9 @@ const FIN_USAR_INTEGRADO = true;     // indemnizaciones con salario integrado (a
 
 // Ajustes que Hernan puede cambiar desde el reporte (se guardan en la pestaña CONFIG).
 // Valores por defecto = lo acordado el 26 dic 2026.
-const FIN_CFG_DEFECTO = { integrado: true, fuente: 'semanal', incluir20: false, externos: true, vacPend: {} };
+const FIN_CFG_DEFECTO = { integrado: true, fuente: 'semanal', incluir20: false, externos: true, vacPend: {}, bono: {} };
 let FIN_CFG = JSON.parse(JSON.stringify(FIN_CFG_DEFECTO));
+let FIN_CFG_RAW = {};
 let FIN_CFG_EN_HOJA = false;
 function finAplicarCfg(obj) {
     FIN_CFG = JSON.parse(JSON.stringify(FIN_CFG_DEFECTO));
@@ -1749,6 +1844,16 @@ function finAplicarCfg(obj) {
     if (o['fin.fuente'] === 'aguinaldo' || o['fin.fuente'] === 'semanal') FIN_CFG.fuente = o['fin.fuente'];
     if (o['fin.incluir20'] !== undefined) FIN_CFG.incluir20 = String(o['fin.incluir20']) === '1';
     if (o['fin.externos'] !== undefined) FIN_CFG.externos = String(o['fin.externos']) === '1';
+    FIN_CFG_RAW = Object.assign({}, o);
+    const bc = {};
+    if (o['fin.bonoDesde'] && parseFecha_(o['fin.bonoDesde'])) bc.desde = String(o['fin.bonoDesde']);
+    if (o['fin.bonoLimLV'] && horaASeg_(o['fin.bonoLimLV']) !== null) bc.limLV = String(o['fin.bonoLimLV']);
+    if (o['fin.bonoLimSab'] && horaASeg_(o['fin.bonoLimSab']) !== null) bc.limSab = String(o['fin.bonoLimSab']);
+    ['pctFer', 'pctVac', 'minVac'].forEach(k => {
+        const v = o['fin.bono' + k.charAt(0).toUpperCase() + k.slice(1)];
+        if (v !== undefined && v !== '' && !isNaN(Number(v)) && Number(v) >= 0) bc[k] = Number(v);
+    });
+    FIN_CFG.bono = bc;
     if (o['fin.vacPend']) { try { const v = JSON.parse(o['fin.vacPend']); if (v && typeof v === 'object') FIN_CFG.vacPend = v; } catch (e) {} }
 }
 function finLeerLocal() { try { return JSON.parse(localStorage.getItem('tlacuilosFinCfg') || '{}'); } catch (e) { return {}; } }
@@ -1763,11 +1868,25 @@ async function finGuardarCfg(nombre, valor) {
         const loc = finLeerLocal(); loc[clave] = valor; localStorage.setItem('tlacuilosFinCfg', JSON.stringify(loc));
         if (nota) nota.textContent = '⚠ No se pudo guardar en la hoja (¿Apps Script sin actualizar a la v6?). Se guardó solo en este navegador.';
     }
-    const actual = {}; actual['fin.integrado'] = FIN_CFG.integrado ? '1' : '0'; actual['fin.fuente'] = FIN_CFG.fuente;
+    const actual = Object.assign({}, FIN_CFG_RAW); actual['fin.integrado'] = FIN_CFG.integrado ? '1' : '0'; actual['fin.fuente'] = FIN_CFG.fuente;
     actual['fin.incluir20'] = FIN_CFG.incluir20 ? '1' : '0'; actual['fin.externos'] = FIN_CFG.externos ? '1' : '0';
     actual['fin.vacPend'] = JSON.stringify(FIN_CFG.vacPend); actual[clave] = valor;
     finAplicarCfg(actual);
     renderFiniquito();
+    if (clave.indexOf('fin.bono') === 0) { renderReporte(registrosGlobales); if (typeof bonoUIRefrescar === 'function') bonoUIRefrescar(); }
+}
+function bonoUIRefrescar() {
+    const c = bonoCfg();
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+    const d = parseFecha_(c.desde);
+    set('bono-cfg-desde', d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : '');
+    set('bono-cfg-limlv', c.limLV); set('bono-cfg-limsab', c.limSab);
+    set('bono-cfg-pctfer', c.pctFer); set('bono-cfg-pctvac', c.pctVac); set('bono-cfg-minvac', c.minVac);
+}
+function bonoGuardarFecha(iso) {
+    const p = String(iso || '').split('-');
+    if (p.length !== 3) return;
+    return finGuardarCfg('bonoDesde', `${p[2]}/${p[1]}/${p[0]}`);
 }
 function finVacPendCambio(nombre, valor) {
     const v = Object.assign({}, FIN_CFG.vacPend);
@@ -1931,6 +2050,7 @@ function renderAdmin() {
             nombres.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
         if (nombres.includes(actual) || actual === '__todos__') sel.value = actual;
     });
+    bonoUIRefrescar();
     const lsa = document.getElementById('adm-sal-list');
     if (lsa) lsa.innerHTML = salariosGlobales.length
         ? salariosGlobales.map(v => `<div class="admin-item"><span>${esc(v.nombre)} · desde ${esc(v.desde)} → ${fmtP(Number(v.salario))} semanal</span><button class="btn-quitar" data-nom="${esc(v.nombre)}" data-desde="${esc(v.desde)}" onclick="adminQuitarSalarioFecha(this.dataset.nom,this.dataset.desde)">QUITAR</button></div>`).join('')
