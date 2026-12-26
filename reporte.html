@@ -374,11 +374,25 @@
             <button class="btn-guardar" onclick="adminGuardarPeriodo('dado')">GUARDAR</button>
         </div>
         <div class="admin-list" id="adm-dad-list"></div>
+        <div class="admin-sub" style="margin-top:20px;">💲 Salario nuevo con fecha</div>
+        <div class="config-row">
+            <div class="config-field"><label>Empleado</label><select id="adm-sal-emp"></select></div>
+            <div class="config-field"><label>Desde</label><input type="date" id="adm-sal-desde"></div>
+            <div class="config-field"><label>Salario semanal</label><input type="number" id="adm-sal-monto" placeholder="Ej. 3000"></div>
+            <button class="btn-guardar" onclick="adminGuardarSalarioFecha()">GUARDAR</button>
+        </div>
+        <div class="admin-list" id="adm-sal-list"></div>
+        <div class="config-row" style="margin-top:10px;align-items:flex-start;">
+            <div class="config-field" style="flex:2;"><label>Varios a la vez (un renglón por persona: Nombre, salario semanal)</label><textarea id="adm-sal-lote" rows="5" style="width:100%;" placeholder="Nombre Apellido, 3000"></textarea></div>
+            <div class="config-field"><label>Desde</label><input type="date" id="adm-sal-lote-desde"></div>
+            <button class="btn-guardar" onclick="adminGuardarSalariosLote()">GUARDAR TODOS</button>
+        </div>
+        <div class="config-note" style="margin-top:6px;">Cada semana se paga con el último salario cuyo "Desde" sea igual o anterior al lunes de esa semana. Si alguien no tiene salario con fecha, se usa el de la lista de empleados. Para que la semana del lunes 28 dic ya se pague con el salario nuevo, pon Desde = 28/12/2026; con Desde = 01/01/2027 empieza la semana del lunes 4 ene.</div>
         <div class="admin-sub" style="margin-top:20px;">👷 Empleados</div>
         <div class="admin-list" id="adm-emp-list"></div>
         <div class="config-row" style="margin-top:10px;">
             <div class="config-field"><label>Nombre (alta nueva)</label><input type="text" id="adm-new-nombre" placeholder="Nombre completo"></div>
-            <div class="config-field"><label>Salario semanal</label><input type="number" id="adm-new-salario" placeholder="3500"></div>
+            <div class="config-field"><label>Salario semanal</label><input type="number" id="adm-new-salario" placeholder="Ej. 3000"></div>
             <button class="btn-guardar" onclick="adminAgregarEmpleado()">AGREGAR</button>
         </div>
         <div class="config-note">Vacaciones y enfermedad: el salario sí se paga y el día <strong>no cuenta como falta</strong>, pero tampoco suma para el bono de puntualidad.<br>Faltas: el día <strong>NO se paga</strong> (se descuenta el salario semanal ÷ 6 por cada día de falta) y no suma al bono.<br>Incapacidad: salario completo, no es falta, no suma al bono.<br>Días dados: día dado por el patrón — se paga completo, se muestra como asistencia normal (sin ninguna marca) y no suma al bono.<br>Todo se guarda en la hoja de cálculo (pestañas VACACIONES, ENFERMEDAD, FALTAS, INCAPACIDAD, DADOS y EMPLEADOS). Los botones necesitan el Apps Script actualizado a la v5.</div>
@@ -403,13 +417,35 @@
         <div class="config-note">Consulta interna: estos montos <strong>no</strong> aparecen en el recibo semanal. Cálculo (Art. 87 LFT): 15 días del <strong>último salario diario registrado</strong>, proporcionales a los días trabajados <strong>dentro del año en curso</strong> — la fórmula es anual, no acumulativa: la fecha de ingreso solo se usa para la parte proporcional de quien lleva menos de 1 año. El botón 🧾 de cada renglón genera su recibo de aguinaldo, con el mismo formato del recibo semanal, para el día del reparto.</div>
     </div>
 
+    <!-- FINIQUITO Y LIQUIDACIÓN (estimación interna) -->
+    <div class="section-head"><h2>💼 SI RENUNCIA O SI SE LE DESPIDE</h2></div>
+    <div class="config-box">
+        <div class="config-row">
+            <div class="config-field"><label>Fecha de salida</label><input type="date" id="fin-fecha" onchange="renderFiniquito()"></div>
+            <div class="config-field"><label><input type="checkbox" id="fin-agui-pagado" onchange="renderFiniquito()"> El aguinaldo de ese año ya se pagó</label></div>
+        </div>
+        <div class="config-row" style="flex-wrap:wrap;gap:14px;">
+            <div class="config-field"><label><input type="checkbox" id="fin-cfg-integrado" onchange="finGuardarCfg('integrado', this.checked ? '1' : '0')"> Indemnización con salario integrado</label></div>
+            <div class="config-field"><label>Salario diario</label><select id="fin-cfg-fuente" onchange="finGuardarCfg('fuente', this.value)"><option value="semanal">Salario semanal ÷ 7 (EMPLEADOS)</option><option value="aguinaldo">Salario diario de los datos de aguinaldo</option></select></div>
+            <div class="config-field"><label><input type="checkbox" id="fin-cfg-incluir20" onchange="finGuardarCfg('incluir20', this.checked ? '1' : '0')"> Sumar 20 días por año al despido</label></div>
+            <div class="config-field"><label><input type="checkbox" id="fin-cfg-externos" onchange="finGuardarCfg('externos', this.checked ? '1' : '0')"> Incluir externos</label></div>
+        </div>
+        <div class="config-note" id="fin-cfg-nota" style="margin-top:4px;">Estos ajustes se guardan en la hoja (pestaña CONFIG) y valen en cualquier navegador.</div>
+        <div id="finiquitoBox"><p style="color:#888;">Se calcula al ENTRAR con la clave de administrador.</p></div>
+        <div class="config-note"><strong>Estimación, no es un cálculo legal definitivo.</strong> Confírmalo con tu contador o abogado antes de ofrecer, pagar o firmar algo. Usa el salario semanal de la pestaña EMPLEADOS (÷ 7) y la fecha de ingreso de los datos del aguinaldo.<br>
+        <strong>Si renuncia</strong> (finiquito): días de la semana en curso, aguinaldo proporcional, vacaciones proporcionales del año de servicio en curso (menos las ya tomadas, según la pestaña VACACIONES) y prima vacacional de 25 %. Prima de antigüedad solo con 15 años o más (art. 162 LFT).<br>
+        <strong>Si se le despide sin causa justificada</strong> (liquidación): lo anterior, más prima de antigüedad (12 días por año, con tope de 2 salarios mínimos, arts. 162, 485 y 486) y 3 meses de salario (art. 48).<br>
+        <strong>20 días por año</strong> (art. 50, fr. II): va aparte porque solo aplica en ciertos casos (art. 49, cuando el patrón no reinstala, o art. 52); en muchos convenios se negocia.<br>
+        No incluye horas extra ni bono de la última semana, vacaciones de años anteriores no tomadas, salarios caídos de un juicio, PTU ni impuestos.</div>
+    </div>
+
     <!-- EMPLEADOS -->
     <div class="section-head"><h2>👷 DESGLOSE POR EMPLEADO</h2></div>
     <div class="emp-grid" id="empGrid">
         <div class="empty">
             <div class="ico">📋</div>
             <h3>Sin datos cargados</h3>
-            <p>Configura tu Google Apps Script arriba para ver los registros de asistencia.<br>
+            <p>Entra con la clave de administrador para ver los registros de asistencia.<br>
             O bien, carga datos de ejemplo para ver cómo funciona el sistema:</p>
             <button class="btn-demo" onclick="cargarDemo()">VER DEMO CON DATOS DE PRUEBA</button>
         </div>
@@ -419,29 +455,17 @@
 
 <script>
 // =============================================
-// CONFIGURACIÓN BASE DE EMPLEADOS
-// Salario semanal base — editable en el reporte
-// Julieta Torres: $3500/sem primeros 2 meses desde 21-May-2026, luego $4500
+// v6 (revisión 26 dic 2026): la nómina SOLO sale de la pestaña
+// EMPLEADOS de la hoja (después de ENTRAR). Ya no hay nombres ni
+// salarios escritos en este archivo: cualquiera puede ver el código
+// fuente de una página publicada.
 // =============================================
-const FECHA_INICIO_JULIETA = new Date(2026, 4, 21); // 21 mayo 2026 (mes 0-indexed)
-const MESES_TARIFA1_JULIETA = 2;
+const EMPLEADOS_BASE = {};
 
-function getSalarioJulieta() {
-    const hoy = new Date();
-    const diffMs = hoy - FECHA_INICIO_JULIETA;
-    const diffMeses = diffMs / (1000 * 60 * 60 * 24 * 30.44);
-    return diffMeses < MESES_TARIFA1_JULIETA ? 3500 : 4500;
+// Escapa texto antes de meterlo en HTML (nombres y datos de la hoja).
+function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
-
-// Configuración maestra (se puede sobreescribir con localStorage)
-const EMPLEADOS_BASE = {
-    'Manuel Pineda':    { semanal: 4500, porHora: 80.35,  color: '#F5A623' },
-    'Carlos Sierra':    { semanal: 3500, porHora: 62.50,  color: '#2B2BA0' },
-    'Brandon Soto':     { semanal: 2800, porHora: 50.00,  color: '#2DB87A' },
-    'Benjamín Álvarez': { semanal: 2500, porHora: 44.60,  color: '#E03535' },
-    'Hernán Vázquez':   { semanal: 6000, porHora: 107.14, color: '#9333ea' },
-    'Lupita':           { semanal: 3000, porHora: 53.57,  color: '#0EA5A5' },
-};
 
 // Carga sobreescrituras guardadas (salarios modificados por el admin)
 function getEmpleados() {
@@ -450,11 +474,16 @@ function getEmpleados() {
         const ov = JSON.parse(localStorage.getItem('tlacuilosSalarios') || '{}');
         const paleta = ['#F5A623','#2B2BA0','#2DB87A','#E03535','#9333ea','#0EA5A5','#F472B6'];
         const desdeHoja = {};
+        const lunesSemana = getLunes(offsetSemana);
         empleadosGlobales.filter(e => e.activo).forEach((e, i) => {
-            const semanal = ov[e.nombre] !== undefined ? ov[e.nombre] : e.salario;
+            const salSemana = salarioVigente(e.nombre, lunesSemana, e.salario);
+            const conFecha = salSemana !== e.salario;
+            const semanal = ov[e.nombre] !== undefined ? ov[e.nombre] : salSemana;
             desdeHoja[e.nombre] = {
                 semanal: semanal,
-                porHora: ov[e.nombre] !== undefined ? parseFloat((semanal / 7 / 8).toFixed(4)) : (e.porHora || parseFloat((semanal / 7 / 8).toFixed(4))),
+                bonoHoja: (e.bono !== undefined && e.bono !== null && e.bono !== '') ? Number(e.bono) : undefined,
+                externoHoja: (e.externo === true || e.externo === false) ? e.externo : undefined,
+                porHora: (ov[e.nombre] !== undefined || conFecha) ? parseFloat((semanal / 7 / 8).toFixed(4)) : (e.porHora || parseFloat((semanal / 7 / 8).toFixed(4))),
                 color: (EMPLEADOS_BASE[e.nombre] || {}).color || paleta[i % paleta.length]
             };
         });
@@ -500,7 +529,12 @@ function getExternos() {
         return Array.isArray(g) ? g : EXTERNOS_BASE.slice();
     } catch (e) { return EXTERNOS_BASE.slice(); }
 }
-function esExterno(nombre) { return getExternos().indexOf(nombre) !== -1; }
+function esExterno(nombre) {
+    // v6: si la pestaña EMPLEADOS trae la columna "externo", la hoja manda (igual en todos los navegadores)
+    const e = (typeof empleadosGlobales !== 'undefined') ? empleadosGlobales.find(x => x.nombre === nombre) : null;
+    if (e && (e.externo === true || e.externo === false)) return e.externo;
+    return getExternos().indexOf(nombre) !== -1;
+}
 function setExterno(nombre, on) {
     let lista = getExternos();
     lista = on ? Array.from(new Set(lista.concat([nombre]))) : lista.filter(n => n !== nombre);
@@ -528,6 +562,20 @@ let faltasGlobales = [];
 let incapacidadGlobales = [];
 let dadosGlobales = [];
 let empleadosGlobales = [];
+let salariosGlobales = []; // v6: salarios con fecha (pestaña SALARIOS)
+
+// v6: salario semanal vigente en una fecha (último "desde" <= fecha); si no hay, el base
+function salarioVigente(nombre, fecha, base) {
+    const n = String(nombre || '').trim().toLowerCase();
+    const f = new Date(fecha); f.setHours(12, 0, 0, 0);
+    let mejor = null, mejorFecha = null;
+    (salariosGlobales || []).forEach(s => {
+        if (String(s.nombre || '').trim().toLowerCase() !== n) return;
+        const d = parseFecha_(s.desde); if (!d) return; d.setHours(12, 0, 0, 0);
+        if (d <= f && (!mejorFecha || d >= mejorFecha)) { mejor = Number(s.salario); mejorFecha = d; }
+    });
+    return (mejor && !isNaN(mejor)) ? mejor : base;
+}
 
 // =============================================
 // FERIADOS Y VACACIONES (25 nov 2026)
@@ -775,7 +823,8 @@ function procesarEmpleado(nombre, regs) {
             estado = 'completo';
         }
 
-        detalles.push({dia, dow, key, estado, mins, extra, puntual, entrada:entReg.hora, salida:salReg?.hora||null});
+        const fueraTxt = t => (t && t !== 'EN EL TALLER') ? String(t) : '';
+        detalles.push({dia, dow, key, estado, mins, extra, puntual, entrada:entReg.hora, salida:salReg?.hora||null, ubicEnt: fueraTxt(entReg.enTaller), ubicSal: salReg ? fueraTxt(salReg.enTaller) : ''});
     });
 
     const horasTrab  = totalMins / 60;
@@ -799,18 +848,20 @@ function procesarEmpleado(nombre, regs) {
     // (sin sumar al bono). Falta: NO se paga — se descuenta
     // semanal/6 por cada día de falta del salario base, sin que
     // el base baje de $0.
-    const pagoBaseBruto = (diasReg > 0 || diasVac > 0 || diasEnf > 0 || diasIncap > 0 || diasDado > 0) ? cfg.semanal : 0;
+    const pagoBaseBruto = (diasReg > 0 || diasVac > 0 || diasEnf > 0 || diasIncap > 0 || diasDado > 0) ? cfg.semanal : 0; // igual que v5 (ver revisión: feriado sin otros días)
     const descFaltas = Math.min(diasFalta * (cfg.semanal / 6), pagoBaseBruto);
     const pagoBase = pagoBaseBruto - descFaltas;
     // Los trabajadores externos NO reciben bono de puntualidad (regla de Hernán, 10 dic 2026).
     const tieneBono = !esExterno(nombre) && (diasReg + diasFer) >= DIAS_BONO && (diasPunt + diasFer) >= DIAS_BONO;
     // Bono override por nombre (localStorage)
     const bonoOverrides = JSON.parse(localStorage.getItem('tlacuilosBonos') || '{}');
-    const bonoValor = bonoOverrides[nombre] !== undefined ? bonoOverrides[nombre] : BONO;
+    const bonoValor = bonoOverrides[nombre] !== undefined ? bonoOverrides[nombre] : (cfg.bonoHoja !== undefined && !isNaN(cfg.bonoHoja) ? cfg.bonoHoja : BONO);
     const bonoPag   = tieneBono ? bonoValor : 0;
+    // v6: días sin checada ni periodo capturado (ya pasados). Hoy se pagan completos: se avisa en la tarjeta.
+    const diasAusente = detalles.filter(r => r.estado === 'ausente').length;
     const totalPago = pagoBase + pagoExtra + bonoPag;
 
-    return { nombre, cfg, detalles, horasTrab, horasExtra, diasReg, diasLab, diasPunt, diasFer, diasVac, diasEnf, diasFalta, diasIncap, diasDado, descFaltas, pagoBase, pagoExtra, bonoPag, totalPago, tieneBono, extraDetalle };
+    return { nombre, cfg, detalles, horasTrab, horasExtra, diasReg, diasLab, diasPunt, diasFer, diasVac, diasEnf, diasFalta, diasIncap, diasDado, diasAusente, descFaltas, pagoBase, pagoExtra, bonoPag, totalPago, tieneBono, extraDetalle };
 }
 
 // =============================================
@@ -853,20 +904,18 @@ function renderSalaryEdit(nombre, cfg, bonoValor) {
     const overrides = JSON.parse(localStorage.getItem('tlacuilosSalarios') || '{}');
     const bonoOverrides = JSON.parse(localStorage.getItem('tlacuilosBonos') || '{}');
     const esModificado = overrides[nombre] !== undefined;
-    const esEscalado = cfg.escalado;
     let nota = '';
-    if (esEscalado) nota = `<span class="salary-note">⚡ Salario escalonado — actualmente en tarifa ${getSalarioJulieta()===3500?'1 ($3,500)':'2 ($4,500)'}</span>`;
     if (esModificado) nota += `<span class="salary-note" style="margin-left:12px;color:var(--naranja);">✎ Modificado</span>`;
 
-    const nomId = nombre.replace(/\s/g,'_');
+    const nomId = nombre.replace(/[^A-Za-z0-9]/g,'_');
     return `<div class="salary-edit-box" style="flex-wrap:wrap;gap:10px;">
         <label>💰 Salario semanal actual:</label>
         <span class="salary-info">${fmtP(cfg.semanal)}</span>
         <span style="color:var(--gris);font-size:11px;font-family:'Barlow Condensed',sans-serif;">→</span>
         <label>Nuevo salario ($):</label>
         <input type="number" id="sal_${nomId}" min="0" step="100" placeholder="${cfg.semanal}">
-        <button class="btn-save-salary" onclick="guardarSalario('${nombre}', parseFloat(document.getElementById('sal_${nomId}').value || ${cfg.semanal}))">GUARDAR</button>
-        <button class="btn-save-salary" style="background:var(--rojo);font-size:12px;" onclick="resetSalario('${nombre}')">RESTAURAR</button>
+        <button class="btn-save-salary" data-nom="${esc(nombre)}" onclick="guardarSalario(this.dataset.nom, parseFloat(document.getElementById('sal_${nomId}').value || ${cfg.semanal}))">GUARDAR</button>
+        <button class="btn-save-salary" style="background:var(--rojo);font-size:12px;" data-nom="${esc(nombre)}" onclick="resetSalario(this.dataset.nom)">RESTAURAR</button>
         ${nota}
         <span style="color:var(--gris);font-size:11px;font-family:'Barlow Condensed',sans-serif;width:100%;margin-top:4px;">│</span>
         <label>🏅 Bono actual:</label>
@@ -874,8 +923,9 @@ function renderSalaryEdit(nombre, cfg, bonoValor) {
         <span style="color:var(--gris);font-size:11px;font-family:'Barlow Condensed',sans-serif;">→</span>
         <label>Nuevo bono ($):</label>
         <input type="number" id="bon_${nomId}" min="0" step="100" placeholder="${bonoValor}">
-        <button class="btn-save-salary" onclick="guardarBono('${nombre}', parseFloat(document.getElementById('bon_${nomId}').value || ${bonoValor}))">GUARDAR</button>
-        <button class="btn-save-salary" style="background:var(--rojo);font-size:12px;" onclick="resetBono('${nombre}')">RESTAURAR</button>
+        <button class="btn-save-salary" data-nom="${esc(nombre)}" onclick="guardarBono(this.dataset.nom, parseFloat(document.getElementById('bon_${nomId}').value || ${bonoValor}))">GUARDAR</button>
+        <button class="btn-save-salary" style="background:var(--rojo);font-size:12px;" data-nom="${esc(nombre)}" onclick="resetBono(this.dataset.nom)">RESTAURAR</button>
+        <span style="color:var(--gris);font-size:11px;font-family:'Barlow Condensed',sans-serif;width:100%;">Ojo: estos cambios se guardan solo en este navegador. Para que valgan en todos, cámbialos en ADMINISTRAR (hoja EMPLEADOS).</span>
     </div>`;
 }
 
@@ -906,7 +956,7 @@ function printReceipt(d) {
     const dom   = new Date(lunes); dom.setDate(lunes.getDate()+6);
     const fmtFecha = dt => dt.toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'});
     const periodoStr = `${fmtFecha(lunes)} \u2013 ${fmtFecha(dom)}`;
-    const folio = 'TT-' + lunes.getFullYear() + String(lunes.getMonth()+1).padStart(2,'0') + String(lunes.getDate()).padStart(2,'0') + '-' + nombre.split(' ').map(w=>w[0]).join('').toUpperCase();
+    const folio = 'TT-' + lunes.getFullYear() + String(lunes.getMonth()+1).padStart(2,'0') + String(lunes.getDate()).padStart(2,'0') + '-' + nombre.normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(/\s+/).filter(Boolean).map(w=>w.slice(0,2)).join('').toUpperCase().replace(/[^A-Z0-9]/g,'');
 
     let rowsHtml = '';
     detalles.forEach((r,i) => {
@@ -971,7 +1021,7 @@ function printReceipt(d) {
 
     const recibo = `<!DOCTYPE html><html lang="es"><head>
     <meta charset="UTF-8">
-    <title>Recibo de Servicio \u2013 ${nombre} \u2013 ${folio}</title>
+    <title>Recibo de Servicio \u2013 ${esc(nombre)} \u2013 ${folio}</title>
     <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow+Condensed:wght@400;600;700;800&family=Barlow:wght@400;500&display=swap" rel="stylesheet">
     <style>
         :root {
@@ -1077,7 +1127,7 @@ function printReceipt(d) {
         <div class="stripe"></div>
         <div class="emp-bar">
             <div>
-                <div class="emp-name-big">${nombre}</div>
+                <div class="emp-name-big">${esc(nombre)}</div>
                 <div class="emp-sub">Colaborador &nbsp;\u00b7&nbsp; Taller Tlacuilos</div>
             </div>
             <div class="emp-meta-grid">
@@ -1103,7 +1153,7 @@ function printReceipt(d) {
             </div>
             <div class="signatures">
                 <div class="sig-block"><div class="sig-line"><div class="sig-name">TALLER TLACUILOS</div><div class="sig-role">Empleador</div></div></div>
-                <div class="sig-block"><div class="sig-line"><div class="sig-name">${nombre.toUpperCase()}</div><div class="sig-role">Colaborador</div></div></div>
+                <div class="sig-block"><div class="sig-line"><div class="sig-name">${esc(nombre.toUpperCase())}</div><div class="sig-role">Colaborador</div></div></div>
             </div>
         </div>
         <div class="footer">
@@ -1126,7 +1176,7 @@ function renderEmp(d) {
     const excTxt = [diasFer>0?`🎉 ${diasFer} fer.`:'', diasVac>0?`🌴 ${diasVac} vac.`:'', diasEnf>0?`🤒 ${diasEnf} enf.`:'', diasFalta>0?`✖ ${diasFalta} falta${diasFalta===1?'':'s'}`:'', diasIncap>0?`♿ ${diasIncap} incap.`:''].filter(Boolean).join(' · ');
     const bonoOverrides = JSON.parse(localStorage.getItem('tlacuilosBonos') || '{}');
     const bonoValor = bonoOverrides[nombre] !== undefined ? bonoOverrides[nombre] : BONO;
-    const ini = nombre.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+    const ini = esc(nombre.split(' ').filter(Boolean).map(w=>w[0]).join('').slice(0,2).toUpperCase());
 
     const rows = detalles.map(r => {
         const diaNom = `${DN[r.dow]} ${r.dia.getDate()}`;
@@ -1162,10 +1212,11 @@ function renderEmp(d) {
             if (futuro) return `<tr><td>${diaNom}</td><td class="dim">–</td><td class="dim">–</td><td class="dim">–</td><td class="dim">–</td><td class="dim">Pendiente</td><td class="dim">–</td></tr>`;
             return `<tr><td>${diaNom}</td><td class="dim">–</td><td class="dim">–</td><td class="dim">–</td><td class="dim">–</td><td class="bad">Ausente</td><td class="bad">✗</td></tr>`;
         }
+        const pin = t => t ? ` <span title="${esc(t)}" style="cursor:help">📍</span>` : '';
         if (r.estado==='sin-salida') {
-            return `<tr><td>${diaNom}</td><td class="mono">${r.entrada}</td><td class="warn">Sin registro</td><td class="dim">–</td><td class="dim">–</td><td class="${r.puntual?'ok':'warn'}">${r.puntual?'Puntual':'Tarde'}</td><td class="${r.puntual?'ok':'warn'}">${r.puntual?'✓':'✗'}</td></tr>`;
+            return `<tr><td>${diaNom}</td><td class="mono">${r.entrada}${pin(r.ubicEnt)}</td><td class="warn">Sin registro</td><td class="dim">–</td><td class="dim">–</td><td class="${r.puntual?'ok':'warn'}">${r.puntual?'Puntual':'Tarde'}</td><td class="${r.puntual?'ok':'warn'}">${r.puntual?'✓':'✗'}</td></tr>`;
         }
-        return `<tr><td>${diaNom}</td><td class="mono">${r.entrada}</td><td class="mono">${r.salida}</td><td class="mono">${fmtH(r.mins/60)}</td><td class="${r.extra>0?'extra-h':'dim'}">${r.extra>0?fmtH(r.extra/60):'–'}</td><td class="${r.puntual?'ok':'warn'}">${r.puntual?'Puntual':'Tarde'}</td><td class="${r.puntual?'ok':'warn'}">${r.puntual?'✓':'✗'}</td></tr>`;
+        return `<tr><td>${diaNom}</td><td class="mono">${r.entrada}${pin(r.ubicEnt)}</td><td class="mono">${r.salida}${pin(r.ubicSal)}</td><td class="mono">${fmtH(r.mins/60)}</td><td class="${r.extra>0?'extra-h':'dim'}">${r.extra>0?fmtH(r.extra/60):'–'}</td><td class="${r.puntual?'ok':'warn'}">${r.puntual?'Puntual':'Tarde'}</td><td class="${r.puntual?'ok':'warn'}">${r.puntual?'✓':'✗'}</td></tr>`;
     }).join('');
 
     return `
@@ -1174,8 +1225,8 @@ function renderEmp(d) {
             <div class="emp-left">
                 <div class="emp-avatar" style="background:${cfg.color}22;color:${cfg.color};border:2px solid ${cfg.color}55;">${ini}</div>
                 <div>
-                    <div class="emp-name">${nombre}</div>
-                    <div class="emp-meta">${diasReg}/${diasLab} días${excTxt?` &nbsp;·&nbsp; ${excTxt}`:''} &nbsp;·&nbsp; <span class="bono-badge ${tieneBono?'bono-si':'bono-no'}">${tieneBono?'✓ BONO':'✗ SIN BONO'}</span></div>
+                    <div class="emp-name">${esc(nombre)}</div>
+                    <div class="emp-meta">${diasReg}/${diasLab} días${excTxt?` &nbsp;·&nbsp; ${excTxt}`:''}${(d.diasAusente||0)>0?` &nbsp;·&nbsp; <span style="color:var(--rojo);font-weight:700" title="Días sin checada y sin falta, vacaciones ni incapacidad capturada. Hoy se pagan completos.">⚠ ${d.diasAusente} sin capturar</span>`:''} &nbsp;·&nbsp; <span class="bono-badge ${tieneBono?'bono-si':'bono-no'}">${tieneBono?'✓ BONO':'✗ SIN BONO'}</span></div>
                 </div>
             </div>
             <div class="emp-stats">
@@ -1199,7 +1250,7 @@ function renderEmp(d) {
                 <div class="pago-item"><div class="pago-label">Bono Puntualidad</div><div class="pago-val" style="color:${tieneBono?'var(--verde)':'var(--gris)'}">${fmtP(bonoPag)}</div></div>
                 <div class="pago-item"><div class="pago-label">▸ TOTAL A PAGAR</div><div class="pago-val total">${fmtP(totalPago)}</div></div>
                 <div class="pago-item" style="margin-left:auto;">
-                    <button class="btn-save-salary" style="background:var(--naranja);color:var(--negro);font-size:13px;padding:8px 18px;" onclick="printReceipt(empDataMap['${nombre}'])">🖨 IMPRIMIR RECIBO</button>
+                    <button class="btn-save-salary" style="background:var(--naranja);color:var(--negro);font-size:13px;padding:8px 18px;" data-nom="${esc(nombre)}" onclick="printReceipt(empDataMap[this.dataset.nom])">🖨 IMPRIMIR RECIBO</button>
                 </div>
             </div>
         </div>
@@ -1243,7 +1294,7 @@ function renderReporte(regs) {
     document.getElementById('s-activos').textContent   = activos;
 
     const grid = document.getElementById('empGrid');
-    const todoAusente = resultados.every(r=>r.diasReg===0 && (r.diasVac||0)===0);
+    const todoAusente = resultados.every(r=>r.diasReg===0 && !r.diasVac && !r.diasEnf && !r.diasFalta && !r.diasIncap && !r.diasDado && !r.diasFer);
     // Guardar mapa global para acceso desde printReceipt
     window.empDataMap = {};
     resultados.forEach(r => { window.empDataMap[r.nombre] = r; });
@@ -1258,12 +1309,12 @@ function renderReporte(regs) {
 // CARGA DATOS
 // =============================================
 async function cargarDatos() {
-    const url = localStorage.getItem('tlacuilosScript');
-    if (!url) { renderReporte(registrosGlobales); return; }
+    const url = APPS_SCRIPT_URL;
+    if (!url || !claveAdmin) { renderReporte(registrosGlobales); return; }
 
     document.getElementById('loading').classList.add('show');
     try {
-        const [d, df, dv, de, dfa, din, dda, dem, dag] = await Promise.all([
+        const [d, df, dv, de, dfa, din, dda, dem, dag, dcf, dsa] = await Promise.all([
             fetch(`${url}?action=getAll&key=${encodeURIComponent(claveAdmin)}`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
             fetch(`${url}?action=feriados&key=${encodeURIComponent(claveAdmin)}`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
             fetch(`${url}?action=vacaciones&key=${encodeURIComponent(claveAdmin)}`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
@@ -1273,7 +1324,13 @@ async function cargarDatos() {
             fetch(`${url}?action=dados&key=${encodeURIComponent(claveAdmin)}`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
             fetch(`${url}?action=empleados&key=${encodeURIComponent(claveAdmin)}`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
             fetch(`${url}?action=aguinaldo&key=${encodeURIComponent(claveAdmin)}`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
+            fetch(`${url}?action=config&key=${encodeURIComponent(claveAdmin)}`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
+            fetch(`${url}?action=salarios&key=${encodeURIComponent(claveAdmin)}`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
         ]);
+        salariosGlobales = (dsa && dsa.salarios) || [];
+        // v6: ajustes de renuncia/despido. Si la hoja los tiene, mandan; si no, los de este navegador.
+        if (dcf && dcf.ok && dcf.config) { FIN_CFG_EN_HOJA = true; finAplicarCfg(Object.assign({}, finLeerLocal(), dcf.config)); }
+        else { FIN_CFG_EN_HOJA = false; finAplicarCfg(finLeerLocal()); }
         if (d && d.registros) { registrosGlobales = d.registros; }
         if (dag && dag.aguinaldo) { AGUINALDO_DATOS = dag.aguinaldo; }
         feriadosGlobales = (df && df.feriados) || [];
@@ -1286,6 +1343,7 @@ async function cargarDatos() {
         renderReporte(registrosGlobales);
         if (typeof renderAdmin === 'function') renderAdmin();
         if (typeof renderAguinaldo === 'function') renderAguinaldo();
+        if (typeof renderFiniquito === 'function') renderFiniquito();
     } catch(e) {
         alert('⚠️ No se pudo conectar con Google Sheets. Verifica la URL.');
     } finally {
@@ -1293,11 +1351,10 @@ async function cargarDatos() {
     }
 }
 
-const APPS_SCRIPT_URL_DEFAULT = 'https://script.google.com/macros/s/AKfycbxntIk9VDpUVv2T0WlLMJcXvaf0QmdLdTBoxAfXi_a_znnT1OyVMut65ifX2TExjBZO/exec';
-const savedUrl = localStorage.getItem('tlacuilosScript') || APPS_SCRIPT_URL_DEFAULT;
-if (!localStorage.getItem('tlacuilosScript')) {
-    localStorage.setItem('tlacuilosScript', APPS_SCRIPT_URL_DEFAULT);
-}
+// v6: la dirección vive solo aquí. Ya no se lee ni se guarda en el navegador
+// (antes una dirección guardada en localStorage mandaba sobre esta).
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxntIk9VDpUVv2T0WlLMJcXvaf0QmdLdTBoxAfXi_a_znnT1OyVMut65ifX2TExjBZO/exec';
+try { localStorage.removeItem('tlacuilosScript'); } catch (e) {}
 
 // =============================================
 // DEMO
@@ -1308,11 +1365,11 @@ function cargarDemo() {
     const fmtF = d => `${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()}`;
 
     const emps = [
-        {n:'Manuel Pineda',    ent:['09:58:12','10:02:33','10:07:55','10:15:22','09:59:01','09:55:44','09:50:00'], sal:['19:35:00','19:00:22','19:21:30','19:00:00','19:45:10','15:10:00','15:00:00']},
-        {n:'Carlos Sierra',    ent:['10:05:00','10:03:20','10:09:50','10:00:01','10:11:30','09:58:00','09:55:00'], sal:['19:10:00','19:00:00','19:05:00','18:55:00','19:20:00','15:00:00','15:00:00']},
-        {n:'Brandon Soto',     ent:['10:08:22','10:20:00','10:01:11','10:07:00','10:30:00','09:59:00','09:58:00'], sal:['19:00:00','19:00:00','19:00:00','19:40:00','19:00:00','15:00:00','15:00:00']},
-        {n:'Benjamín Álvarez', ent:['10:04:00','10:06:00','10:00:00','10:02:00','10:08:00','09:57:00','09:57:00'], sal:['19:00:00','19:00:00','19:25:00','19:00:00','19:00:00','14:55:00','15:00:00']},
-        {n:'Julieta Torres',   ent:['10:03:00','10:01:00','10:00:00','10:05:00','10:07:00','09:58:00','09:58:00'], sal:['19:35:00','19:00:00','19:00:00','19:30:00','19:00:00','15:00:00','15:00:00']},
+        {n:'Ana Demo',        ent:['09:58:12','10:02:33','10:07:55','10:15:22','09:59:01','09:55:44','09:50:00'], sal:['19:35:00','19:00:22','19:21:30','19:00:00','19:45:10','15:10:00','15:00:00']},
+        {n:'Beto Demo',       ent:['10:05:00','10:03:20','10:09:50','10:00:01','10:11:30','09:58:00','09:55:00'], sal:['19:10:00','19:00:00','19:05:00','18:55:00','19:20:00','15:00:00','15:00:00']},
+        {n:'Caro Demo',       ent:['10:08:22','10:20:00','10:01:11','10:07:00','10:30:00','09:59:00','09:58:00'], sal:['19:00:00','19:00:00','19:00:00','19:40:00','19:00:00','15:00:00','15:00:00']},
+        {n:'Dani Demo',       ent:['10:04:00','10:06:00','10:00:00','10:02:00','10:08:00','09:57:00','09:57:00'], sal:['19:00:00','19:00:00','19:25:00','19:00:00','19:00:00','14:55:00','15:00:00']},
+        {n:'Eli Demo',        ent:['10:03:00','10:01:00','10:00:00','10:05:00','10:07:00','09:58:00','09:58:00'], sal:['19:35:00','19:00:00','19:00:00','19:30:00','19:00:00','15:00:00','15:00:00']},
     ];
 
     const demo = [];
@@ -1327,6 +1384,8 @@ function cargarDemo() {
     });
 
     registrosGlobales = demo;
+    // v6: la demo usa salarios de ejemplo (no los reales)
+    empleadosGlobales = emps.map(e => ({ nombre: e.n, salario: 3000, porHora: null, activo: true }));
     renderReporte(demo);
 }
 
@@ -1361,7 +1420,7 @@ function exportarJornada() {
     if (desde) filas = filas.filter(f => f.iso >= desde);
     if (hasta) filas = filas.filter(f => f.iso <= hasta);
     filas.sort((a, b) => a.iso.localeCompare(b.iso) || a.nombre.localeCompare(b.nombre));
-    const esc = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const esc = v => { let t = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
     const csv = '﻿' + 'Trabajador,Fecha,Hora de entrada,Hora de salida\r\n' +
         filas.map(f => [f.nombre, f.fecha, f.entrada, f.salida].map(esc).join(',')).join('\r\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
@@ -1389,8 +1448,7 @@ function adminFechaDeInput(v) {
 }
 
 async function adminCall(params) {
-    const url = localStorage.getItem('tlacuilosScript');
-    if (!url) { alert('Primero guarda la URL del Apps Script en Configuración.'); return null; }
+    const url = APPS_SCRIPT_URL;
     const qs = new URLSearchParams(Object.assign({}, params, { pass: claveAdmin })).toString();
     try {
         const r = await fetch(`${url}?${qs}`, { cache: 'no-store' });
@@ -1411,13 +1469,74 @@ async function adminGuardarPeriodo(tipo) {
     const desde = adminFechaDeInput(document.getElementById(pre + '-desde').value);
     const hasta = adminFechaDeInput(document.getElementById(pre + '-hasta').value);
     if (!nombre || !desde || !hasta) { alert('Elige empleado y las dos fechas.'); return; }
-    const res = await adminCall({ action: 'addPeriodo', tipo: tipo, nombre: nombre, desde: desde, hasta: hasta });
-    if (adminResultado(res)) { alert('✓ Guardado'); cargarDatos(); }
+    // v6: "Todos los activos" (por ejemplo, cierre del taller) guarda un periodo por persona
+    const nombres = nombre === '__todos__' ? empleadosGlobales.filter(e => e.activo).map(e => e.nombre) : [nombre];
+    if (nombre === '__todos__' && !confirm(`¿Guardar ${tipo} del ${desde} al ${hasta} para ${nombres.length} personas activas?`)) return;
+    let fallos = 0, ultimo = null;
+    for (const n of nombres) {
+        const res = await adminCall({ action: 'addPeriodo', tipo: tipo, nombre: n, desde: desde, hasta: hasta });
+        if (!(res && res.ok)) { fallos++; ultimo = res; }
+    }
+    if (fallos) { adminResultado(ultimo); if (fallos < nombres.length) alert(`Se guardó para ${nombres.length - fallos} de ${nombres.length}.`); cargarDatos(); return; }
+    alert(nombres.length > 1 ? `✓ Guardado para ${nombres.length} personas` : '✓ Guardado'); cargarDatos();
 }
 
 async function adminQuitarPeriodo(tipo, nombre, desde, hasta) {
     if (!confirm(`¿Quitar ${tipo} de ${nombre} (${desde} al ${hasta})?`)) return;
     const res = await adminCall({ action: 'delPeriodo', tipo: tipo, nombre: nombre, desde: desde, hasta: hasta });
+    if (adminResultado(res)) cargarDatos();
+}
+
+async function adminGuardarSalarioFecha() {
+    const nombre = document.getElementById('adm-sal-emp').value;
+    const desde = adminFechaDeInput(document.getElementById('adm-sal-desde').value);
+    const salario = document.getElementById('adm-sal-monto').value;
+    if (!nombre || !desde || !(Number(salario) > 0)) { alert('Elige empleado, fecha y salario semanal.'); return; }
+    const res = await adminCall({ action: 'addSalario', nombre: nombre, desde: desde, salario: salario });
+    if (adminResultado(res)) { alert('✓ Salario guardado'); cargarDatos(); }
+}
+
+// v6: varios salarios con la misma fecha. Acepta "Nombre, 4900", "Nombre | $4,900" o "Nombre<TAB>4900".
+function adminLeerLoteSalarios(texto) {
+    const conocidos = empleadosGlobales.map(e => e.nombre);
+    const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const filas = [], errores = [];
+    String(texto || '').split(/\r?\n/).forEach(linea => {
+        const l = linea.replace(/\*/g, '').trim();
+        if (!l) return;
+        // celdas: separadas por | , tabulador o coma (la coma de miles como 4,900 no separa)
+        const celdas = l.split(/\||\t|,(?!\d{3}(?:\D|$))/).map(c => c.trim()).filter(Boolean);
+        const montos = celdas.filter(c => /^\$?\s*[\d,]+(\.\d+)?$/.test(c));
+        const nombreTxt = celdas.find(c => !/^\$?\s*[\d,]+(\.\d+)?$/.test(c));
+        const monto = montos.length ? Number(montos[montos.length - 1].replace(/[$,\s]/g, '')) : NaN;
+        if (!montos.length || /^(total|persona|nombre|empleado|trabajador)/.test(norm(nombreTxt))) return; // encabezados, separadores y total: se ignoran
+        const nombre = conocidos.find(n => norm(n) === norm(nombreTxt));
+        if (!nombre || !(monto > 0)) { errores.push(l); return; }
+        filas.push({ nombre, monto });
+    });
+    return { filas, errores };
+}
+
+async function adminGuardarSalariosLote() {
+    const desde = adminFechaDeInput(document.getElementById('adm-sal-lote-desde').value);
+    const { filas, errores } = adminLeerLoteSalarios(document.getElementById('adm-sal-lote').value);
+    if (!desde) { alert('Elige la fecha "Desde".'); return; }
+    if (errores.length) { alert('No reconocí estos renglones (revisa que el nombre sea igual al de la lista de empleados):\n' + errores.join('\n')); return; }
+    if (!filas.length) { alert('Escribe al menos un renglón: Nombre, salario semanal.'); return; }
+    const resumen = filas.map(f => `${f.nombre}: ${fmtP(f.monto)}`).join('\n');
+    if (!confirm(`¿Guardar estos ${filas.length} salarios desde ${desde}?\n\n${resumen}`)) return;
+    let ok = 0;
+    for (const f of filas) {
+        const res = await adminCall({ action: 'addSalario', nombre: f.nombre, desde: desde, salario: String(f.monto) });
+        if (res && res.ok) ok++;
+    }
+    alert(ok === filas.length ? `✓ ${ok} salarios guardados` : `Se guardaron ${ok} de ${filas.length}. Revisa la lista.`);
+    cargarDatos();
+}
+
+async function adminQuitarSalarioFecha(nombre, desde) {
+    if (!confirm(`¿Quitar el salario de ${nombre} desde ${desde}?`)) return;
+    const res = await adminCall({ action: 'delSalario', nombre: nombre, desde: desde });
     if (adminResultado(res)) cargarDatos();
 }
 
@@ -1447,6 +1566,10 @@ function adminToggleExterno(idx) {
     if (!e) return;
     const on = document.getElementById('adm-emp-ext-' + idx).checked;
     setExterno(e.nombre, on);
+    // v6: también se guarda en la hoja (columna "externo"), para que valga en todos los navegadores
+    adminCall({ action: 'setEmpleado', nombre: e.nombre, externo: on ? '1' : '0' }).then(res => {
+        if (res && res.ok) { e.externo = on; }
+    });
     if (typeof renderReporte === 'function') renderReporte(registrosGlobales);
     alert(on
         ? `✓ ${e.nombre} queda como trabajador EXTERNO: no checa con PIN y sus días laborables cuentan como cumplidos.`
@@ -1469,13 +1592,16 @@ function aguinaldoCalc(p, anio) {
     // desde el ingreso). La fecha de ingreso solo define la parte proporcional
     // de quien lleva menos de 1 año. Decisión de Hernán, 3 dic 2026.
     const ini = new Date(anio, 0, 1, 12), fin = new Date(anio, 11, 31, 12);
-    const ing = new Date(p.ingreso + 'T12:00:00');
-    if (ing > fin) return { dias: 0, monto: 0, completo: false, detalle: [] };
+    const diasAnio = Math.round((fin - ini) / 86400000) + 1; // 365 o 366
+    const ing = new Date(String(p.ingreso || '') + 'T12:00:00');
+    const tramos = Array.isArray(p.tramos) ? p.tramos : [];
+    const diario = tramos.length ? Number(tramos[tramos.length - 1].diario) : NaN;
+    if (isNaN(ing) || isNaN(diario)) return { dias: 0, monto: 0, completo: false, detalle: [], error: true, diasAnio };
+    if (ing > fin) return { dias: 0, monto: 0, completo: false, detalle: [], diasAnio };
     const desde = ing > ini ? ing : ini;
     const dias = Math.round((fin - desde) / 86400000) + 1;
-    const diario = p.tramos[p.tramos.length - 1].diario;
-    const monto = diario * 15 * dias / 365;
-    return { dias: dias, monto: monto, completo: dias >= 365, detalle: [ { diario: diario, dias: dias, monto: monto } ] };
+    const monto = diario * 15 * dias / diasAnio;
+    return { dias: dias, monto: monto, completo: dias >= diasAnio, diasAnio, detalle: [ { diario: diario, dias: dias, monto: monto } ] };
 }
 
 function renderAguinaldo() {
@@ -1485,12 +1611,12 @@ function renderAguinaldo() {
     const filas = AGUINALDO_DATOS.map(function (p, i) {
         const c = aguinaldoCalc(p, AGUINALDO_ANIO);
         total += c.monto;
-        const diarioActual = p.tramos[p.tramos.length - 1].diario;
-        const ingFmt = new Date(p.ingreso + 'T12:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
-        const estado = c.dias === 0 ? 'Sin aguinaldo ' + AGUINALDO_ANIO : (c.completo ? 'Año completo' : 'Proporcional');
+        const diarioActual = (p.tramos && p.tramos.length) ? Number(p.tramos[p.tramos.length - 1].diario) : 0;
+        const ingFmt = c.error ? '—' : new Date(p.ingreso + 'T12:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
+        const estado = c.error ? '⚠ Faltan datos' : (c.dias === 0 ? 'Sin aguinaldo ' + AGUINALDO_ANIO : (c.completo ? 'Año completo' : 'Proporcional'));
         const btn = c.dias === 0 ? '' : `<button class="btn-guardar" onclick="printAguinaldo(${i})">🧾 RECIBO</button>`;
         return `<tr style="border-bottom:1px solid #eee;">
-            <td style="padding:8px 6px;font-weight:600;">${p.nombre}</td>
+            <td style="padding:8px 6px;font-weight:600;">${esc(p.nombre)}</td>
             <td style="padding:8px 6px;">${ingFmt}</td>
             <td style="padding:8px 6px;">${fmtP(diarioActual)}</td>
             <td style="padding:8px 6px;">${c.dias}</td>
@@ -1516,16 +1642,16 @@ function printAguinaldo(i) {
     const c = aguinaldoCalc(p, AGUINALDO_ANIO);
     const ingFmt = new Date(p.ingreso + 'T12:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' });
     const hoyFmt = new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' });
-    const folio = 'AG-' + AGUINALDO_ANIO + '-' + p.nombre.split(' ').map(w => w[0]).join('').toUpperCase();
+    const folio = 'AG-' + AGUINALDO_ANIO + '-' + p.nombre.normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(/\s+/).filter(Boolean).map(w => w.slice(0,2)).join('').toUpperCase().replace(/[^A-Z0-9]/g,'');
     const diarioActual = p.tramos[p.tramos.length - 1].diario;
     const concepto = c.completo
         ? `Aguinaldo ${AGUINALDO_ANIO} — 15 días de salario (año completo)`
-        : `Aguinaldo ${AGUINALDO_ANIO} — proporcional (${c.dias} de 365 días trabajados)`;
+        : `Aguinaldo ${AGUINALDO_ANIO} — proporcional (${c.dias} de ${c.diasAnio} días trabajados)`;
     const detalleHtml = c.detalle.map(d =>
-        `<tr><td style="color:#8B8FA8;font-size:12px;">Cálculo: último salario diario ${fmtP(d.diario)} × 15 días × ${d.dias}/365 días del año</td><td class="r" style="color:#8B8FA8;font-size:12px;">${fmtP(d.monto)}</td></tr>`
+        `<tr><td style="color:#8B8FA8;font-size:12px;">Cálculo: último salario diario ${fmtP(d.diario)} × 15 días × ${d.dias}/${c.diasAnio} días del año</td><td class="r" style="color:#8B8FA8;font-size:12px;">${fmtP(d.monto)}</td></tr>`
     ).join('');
     const recibo = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
-    <title>Recibo de Aguinaldo — ${p.nombre}</title>
+    <title>Recibo de Aguinaldo — ${esc(p.nombre)}</title>
     <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow+Condensed:wght@400;600;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
     <style>
         *{margin:0;padding:0;box-sizing:border-box;}
@@ -1561,7 +1687,7 @@ function printAguinaldo(i) {
         <div class="header-band">
             <div class="brand">TALLER TLACUILOS</div>
             <div class="title">RECIBO DE AGUINALDO ${AGUINALDO_ANIO}</div>
-            <div class="emp-name">${p.nombre.toUpperCase()}</div>
+            <div class="emp-name">${esc(p.nombre.toUpperCase())}</div>
         </div>
         <div class="meta">
             <div><div class="meta-label">Fecha de ingreso</div><div class="meta-val">${ingFmt}</div></div>
@@ -1577,7 +1703,7 @@ function printAguinaldo(i) {
         <div class="total-band"><div class="total-lbl">TOTAL A PAGAR</div><div class="total-val">${fmtP(c.monto)}</div></div>
         <div class="signatures">
             <div class="sig-block"><div class="sig-line"><div class="sig-name">TALLER TLACUILOS</div><div class="sig-role">Empleador</div></div></div>
-            <div class="sig-block"><div class="sig-line"><div class="sig-name">${p.nombre.toUpperCase()}</div><div class="sig-role">Colaborador</div></div></div>
+            <div class="sig-block"><div class="sig-line"><div class="sig-name">${esc(p.nombre.toUpperCase())}</div><div class="sig-role">Colaborador</div></div></div>
         </div>
         <div class="footer">
             <div class="footer-brand">TALLER TLACUILOS — Recibo de Aguinaldo</div>
@@ -1595,19 +1721,222 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
     window.addEventListener('load', function () { if (typeof renderAguinaldo === 'function') renderAguinaldo(); });
 }
 
+
+// =============================================
+// FINIQUITO / LIQUIDACIÓN — estimación interna (v6, 26 dic 2026)
+// Solo se calcula con datos que llegan después de ENTRAR (EMPLEADOS y
+// aguinaldo); aquí no hay salarios escritos.
+// Fuentes: LFT arts. 48, 50, 76 (reforma "vacaciones dignas" vigente
+// desde 1 ene 2023), 79, 80, 87, 162, 485 y 486. Salario mínimo general
+// (zona general, CDMX): 2026 $315.04, 2027 $348.12 por día.
+// =============================================
+const SALARIO_MINIMO = { 2026: 315.04, 2027: 348.12 }; // agregar cada año
+const FIN_DIAS_INDEMNIZACION = 90;   // 3 meses (art. 48)
+const FIN_DIAS_PRIMA_ANT = 12;       // por año (art. 162)
+const FIN_DIAS_20 = 20;              // por año (art. 50 fr. II), solo si aplica
+const FIN_PRIMA_VAC = 0.25;          // art. 80
+const FIN_USAR_INTEGRADO = true;     // indemnizaciones con salario integrado (arts. 84 y 89)
+
+// Ajustes que Hernan puede cambiar desde el reporte (se guardan en la pestaña CONFIG).
+// Valores por defecto = lo acordado el 26 dic 2026.
+const FIN_CFG_DEFECTO = { integrado: true, fuente: 'semanal', incluir20: false, externos: true, vacPend: {} };
+let FIN_CFG = JSON.parse(JSON.stringify(FIN_CFG_DEFECTO));
+let FIN_CFG_EN_HOJA = false;
+function finAplicarCfg(obj) {
+    FIN_CFG = JSON.parse(JSON.stringify(FIN_CFG_DEFECTO));
+    const o = obj || {};
+    if (o['fin.integrado'] !== undefined) FIN_CFG.integrado = String(o['fin.integrado']) === '1';
+    if (o['fin.fuente'] === 'aguinaldo' || o['fin.fuente'] === 'semanal') FIN_CFG.fuente = o['fin.fuente'];
+    if (o['fin.incluir20'] !== undefined) FIN_CFG.incluir20 = String(o['fin.incluir20']) === '1';
+    if (o['fin.externos'] !== undefined) FIN_CFG.externos = String(o['fin.externos']) === '1';
+    if (o['fin.vacPend']) { try { const v = JSON.parse(o['fin.vacPend']); if (v && typeof v === 'object') FIN_CFG.vacPend = v; } catch (e) {} }
+}
+function finLeerLocal() { try { return JSON.parse(localStorage.getItem('tlacuilosFinCfg') || '{}'); } catch (e) { return {}; } }
+async function finGuardarCfg(nombre, valor) {
+    const clave = 'fin.' + nombre;
+    const res = await adminCall({ action: 'setConfig', clave: clave, valor: valor });
+    const nota = document.getElementById('fin-cfg-nota');
+    if (res && res.ok) {
+        FIN_CFG_EN_HOJA = true;
+        if (nota) nota.textContent = 'Ajuste guardado en la hoja (pestaña CONFIG). Vale en cualquier navegador.';
+    } else {
+        const loc = finLeerLocal(); loc[clave] = valor; localStorage.setItem('tlacuilosFinCfg', JSON.stringify(loc));
+        if (nota) nota.textContent = '⚠ No se pudo guardar en la hoja (¿Apps Script sin actualizar a la v6?). Se guardó solo en este navegador.';
+    }
+    const actual = {}; actual['fin.integrado'] = FIN_CFG.integrado ? '1' : '0'; actual['fin.fuente'] = FIN_CFG.fuente;
+    actual['fin.incluir20'] = FIN_CFG.incluir20 ? '1' : '0'; actual['fin.externos'] = FIN_CFG.externos ? '1' : '0';
+    actual['fin.vacPend'] = JSON.stringify(FIN_CFG.vacPend); actual[clave] = valor;
+    finAplicarCfg(actual);
+    renderFiniquito();
+}
+function finVacPendCambio(nombre, valor) {
+    const v = Object.assign({}, FIN_CFG.vacPend);
+    const n = Number(valor);
+    if (!valor || isNaN(n) || n <= 0) delete v[nombre]; else v[nombre] = n;
+    return finGuardarCfg('vacPend', JSON.stringify(v));
+}
+
+function finSalarioMinimo(anio) {
+    if (SALARIO_MINIMO[anio]) return SALARIO_MINIMO[anio];
+    const anios = Object.keys(SALARIO_MINIMO).map(Number).sort((a, b) => a - b);
+    return SALARIO_MINIMO[anios[anios.length - 1]]; // si falta el año, usa el más reciente
+}
+// Días de vacaciones por año de servicio n (1, 2, 3...) según el art. 76 vigente
+function finDiasVacaciones(n) {
+    if (n <= 0) return 0;
+    if (n <= 5) return 10 + 2 * n;            // 12, 14, 16, 18, 20
+    return 20 + 2 * Math.ceil((n - 5) / 5);   // 6-10: 22, 11-15: 24, 16-20: 26...
+}
+function finNorm(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase(); }
+function finDia(d) { const x = new Date(d); x.setHours(12, 0, 0, 0); return x; }
+function finDiasEntre(a, b) { return Math.round((finDia(b) - finDia(a)) / 86400000); } // b - a
+function finSumarAnios(d, n) { const x = finDia(d); x.setFullYear(x.getFullYear() + n); return x; }
+
+// Días de vacaciones tomados (lunes a sábado) entre dos fechas, según la pestaña VACACIONES
+function finVacTomadas(nombre, desde, hasta) {
+    const n = finNorm(nombre); let dias = 0;
+    (vacacionesGlobales || []).forEach(v => {
+        if (finNorm(v.nombre) !== n) return;
+        const a = parseFecha_(v.desde), b = parseFecha_(v.hasta);
+        if (!a || !b) return;
+        for (let d = finDia(a > desde ? a : desde); d <= finDia(b < hasta ? b : hasta); d.setDate(d.getDate() + 1)) {
+            if (d.getDay() !== 0) dias++;
+        }
+    });
+    return dias;
+}
+
+// p = { nombre, semanal, ingreso:'aaaa-mm-dd' }, salida = Date, opts = { aguinaldoPagado }
+function finiquitoCalc(p, salida, opts) {
+    opts = opts || {};
+    const S = finDia(salida);
+    const I = p.ingreso ? finDia(new Date(String(p.ingreso) + 'T12:00:00')) : null;
+    const semanal = Number(p.semanal);
+    const usarDiarioAgui = opts.fuente === 'aguinaldo';
+    if (!I || isNaN(I)) return { error: 'Falta fecha de ingreso' };
+    if (usarDiarioAgui) {
+        if (!(Number(p.diarioAguinaldo) > 0)) return { error: 'Falta salario diario en los datos de aguinaldo' };
+    } else if (!semanal || isNaN(semanal) || semanal <= 0) return { error: 'Falta salario' };
+    if (I > S) return { error: 'Ingreso después de la salida' };
+    const diario = usarDiarioAgui ? Number(p.diarioAguinaldo) : semanal / 7;
+    const diasServicio = finDiasEntre(I, S) + 1;
+    const anios = diasServicio / 365;          // años de servicio con fracción
+    const aniosCompletos = Math.floor(anios);
+    // Año de servicio en curso: desde el último aniversario
+    const aniversario = finSumarAnios(I, aniosCompletos);
+    const nAnioServicio = aniosCompletos + 1;
+    const diasVacAnio = finDiasVacaciones(nAnioServicio);
+    const diasEnAnioServ = finDiasEntre(aniversario, S) + 1;
+    const vacProporcional = diasVacAnio * Math.min(diasEnAnioServ, 365) / 365;
+    const vacTomadas = finVacTomadas(p.nombre, aniversario, S);
+    const vacPendAnt = Math.max(Number(opts.vacPendientes) || 0, 0); // días de años anteriores no tomados (captura manual)
+    const vacPagar = Math.max(vacProporcional - vacTomadas, 0) + vacPendAnt;
+    // 1. Salario de la semana en curso (lunes a la fecha de salida, días naturales)
+    const lunes = finDia(S); lunes.setDate(lunes.getDate() - ((lunes.getDay() + 6) % 7));
+    const diasPendientes = finDiasEntre(lunes, S) + 1;
+    const salarioPendiente = diasPendientes * diario;
+    // 2. Aguinaldo proporcional del año de la salida
+    const ini = new Date(S.getFullYear(), 0, 1, 12), fin = new Date(S.getFullYear(), 11, 31, 12);
+    const diasAnio = finDiasEntre(ini, fin) + 1;
+    const diasEnAnio = finDiasEntre(I > ini ? I : ini, S) + 1;
+    const aguinaldo = opts.aguinaldoPagado ? 0 : 15 * diario * diasEnAnio / diasAnio;
+    // 3. Vacaciones y prima vacacional
+    const vacaciones = vacPagar * diario;
+    const primaVac = vacaciones * FIN_PRIMA_VAC;
+    // 4. Prima de antigüedad: tope 2 salarios mínimos, piso 1 salario mínimo
+    const sm = finSalarioMinimo(S.getFullYear());
+    const basePrima = Math.min(Math.max(diario, sm), 2 * sm);
+    const primaAnt = FIN_DIAS_PRIMA_ANT * anios * basePrima;
+    // 5. Indemnización con salario integrado (aguinaldo y prima vacacional diarizados)
+    const integrado = diario * (1 + 15 / 365 + diasVacAnio * FIN_PRIMA_VAC / 365);
+    const usarIntegrado = opts.integrado === undefined ? FIN_USAR_INTEGRADO : !!opts.integrado;
+    const baseInd = usarIntegrado ? integrado : diario;
+    const indemnizacion = FIN_DIAS_INDEMNIZACION * baseInd;
+    const veinteDias = FIN_DIAS_20 * anios * baseInd;
+    const finiquito = salarioPendiente + aguinaldo + vacaciones + primaVac;
+    const renuncia = finiquito + (anios >= 15 ? primaAnt : 0);
+    const despido = finiquito + primaAnt + indemnizacion + (opts.incluir20 ? veinteDias : 0);
+    return { diario, integrado, usarIntegrado, incluir20: !!opts.incluir20, vacPendAnt, baseInd, anios, nAnioServicio, diasVacAnio, vacProporcional, vacTomadas, vacPagar,
+        diasPendientes, salarioPendiente, diasEnAnio, diasAnio, aguinaldo, vacaciones, primaVac,
+        sm, basePrima, primaAnt, primaAntEnRenuncia: anios >= 15, indemnizacion, veinteDias, finiquito, renuncia, despido };
+}
+
+function finAntiguedadTxt(anios) {
+    const a = Math.floor(anios), m = Math.floor((anios - a) * 12 + 1e-9);
+    return (a ? a + (a === 1 ? ' año' : ' años') : '') + (a && m ? ' ' : '') + (m || !a ? m + (m === 1 ? ' mes' : ' meses') : '');
+}
+
+function renderFiniquito() {
+    const box = document.getElementById('finiquitoBox');
+    if (!box) return;
+    const inFecha = document.getElementById('fin-fecha');
+    if (inFecha && !inFecha.value) {
+        const h = new Date();
+        inFecha.value = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')}`;
+        const ag = document.getElementById('fin-agui-pagado');
+        if (ag && h.getMonth() === 11 && h.getDate() >= 20) ag.checked = true; // en diciembre, después del día 20, normalmente ya se pagó
+    }
+    if (!claveAdmin || !empleadosGlobales.length) { box.innerHTML = '<p style="color:#888;">Se calcula al ENTRAR con la clave de administrador.</p>'; return; }
+    const salida = new Date((inFecha && inFecha.value ? inFecha.value : '') + 'T12:00:00');
+    if (isNaN(salida)) { box.innerHTML = '<p style="color:#888;">Elige la fecha de salida.</p>'; return; }
+    const aguiPagado = !!(document.getElementById('fin-agui-pagado') || {}).checked;
+    const setv = (id, prop, v) => { const el = document.getElementById(id); if (el) el[prop] = v; };
+    setv('fin-cfg-integrado', 'checked', FIN_CFG.integrado); setv('fin-cfg-fuente', 'value', FIN_CFG.fuente);
+    setv('fin-cfg-incluir20', 'checked', FIN_CFG.incluir20); setv('fin-cfg-externos', 'checked', FIN_CFG.externos);
+    const ingresos = {}, diariosAgui = {};
+    (AGUINALDO_DATOS || []).forEach(a => {
+        ingresos[finNorm(a.nombre)] = a.ingreso;
+        const tr = Array.isArray(a.tramos) && a.tramos.length ? Number(a.tramos[a.tramos.length - 1].diario) : NaN;
+        if (!isNaN(tr)) diariosAgui[finNorm(a.nombre)] = tr;
+    });
+    const filas = empleadosGlobales.filter(e => e.activo && (FIN_CFG.externos || !esExterno(e.nombre))).map((e, i) => {
+        const c = finiquitoCalc({ nombre: e.nombre, semanal: salarioVigente(e.nombre, salida, e.salario), ingreso: ingresos[finNorm(e.nombre)], diarioAguinaldo: diariosAgui[finNorm(e.nombre)] }, salida,
+            { aguinaldoPagado: aguiPagado, integrado: FIN_CFG.integrado, fuente: FIN_CFG.fuente, incluir20: FIN_CFG.incluir20, vacPendientes: FIN_CFG.vacPend[e.nombre] || 0 });
+        const ext = esExterno(e.nombre) ? ' <span style="color:#0EA5A5;font-size:12px;">(externo)</span>' : '';
+        if (c.error) return `<tr style="border-bottom:1px solid #eee;"><td style="padding:8px 6px;font-weight:600;">${esc(e.nombre)}${ext}</td><td colspan="5" style="padding:8px 6px;color:var(--rojo);">⚠ ${esc(c.error)}: no se puede estimar</td></tr>`;
+        const det = `<tr id="fin-det-${i}" style="display:none;"><td colspan="6" style="padding:6px 10px 12px;font-size:13px;color:#bbb;line-height:1.6;">
+            Salario diario ${fmtP(c.diario)} · integrado ${fmtP(c.integrado)} · año de servicio ${c.nAnioServicio} (${c.diasVacAnio} días de vacaciones)<br>
+            Semana en curso: ${c.diasPendientes} días = ${fmtP(c.salarioPendiente)}<br>
+            Aguinaldo: ${aguiPagado ? 'ya pagado' : `15 días × ${c.diasEnAnio}/${c.diasAnio} = ${fmtP(c.aguinaldo)}`}<br>
+            Vacaciones: ${fmtN(c.vacProporcional, 2)} días proporcionales − ${c.vacTomadas} tomados${c.vacPendAnt ? ` + ${fmtN(c.vacPendAnt, 2)} pendientes de años anteriores` : ''} = ${fmtN(c.vacPagar, 2)} días = ${fmtP(c.vacaciones)} · prima vacacional 25 % = ${fmtP(c.primaVac)}<br>
+            <label onclick="event.stopPropagation()">Vacaciones pendientes de años anteriores (días): <input type="number" min="0" step="0.5" style="width:70px" value="${esc(FIN_CFG.vacPend[e.nombre] || '')}" data-nom="${esc(e.nombre)}" onchange="finVacPendCambio(this.dataset.nom, this.value)"></label><br>
+            Prima de antigüedad: 12 días × ${fmtN(c.anios, 2)} años × ${fmtP(c.basePrima)} = ${fmtP(c.primaAnt)} ${c.primaAntEnRenuncia ? '(también en renuncia: 15 años o más)' : '(en renuncia no aplica: menos de 15 años)'}${c.basePrima < c.diario ? ` · tope 2 salarios mínimos (${fmtP(2 * c.sm)})` : ''}<br>
+            Indemnización 3 meses: 90 días × ${fmtP(c.baseInd)} (${c.usarIntegrado ? 'salario integrado' : 'salario diario'}) = ${fmtP(c.indemnizacion)}<br>
+            20 días por año: 20 × ${fmtN(c.anios, 2)} × ${fmtP(c.baseInd)} = ${fmtP(c.veinteDias)} ${c.incluir20 ? '(sumado al despido)' : '(no sumado: solo si aplica)'}</td></tr>`;
+        return `<tr style="border-bottom:1px solid #eee;cursor:pointer;" title="Ver desglose" onclick="(function(r){r.style.display=r.style.display==='none'?'table-row':'none';})(document.getElementById('fin-det-${i}'))">
+            <td style="padding:8px 6px;font-weight:600;">${esc(e.nombre)}${ext} <span style="color:#888;font-size:12px;">▾</span></td>
+            <td style="padding:8px 6px;">${finAntiguedadTxt(c.anios)}</td>
+            <td style="padding:8px 6px;">${fmtP(c.diario)}</td>
+            <td style="padding:8px 6px;font-weight:700;">${fmtP(c.renuncia)}</td>
+            <td style="padding:8px 6px;font-weight:700;">${fmtP(c.despido)}</td>
+            <td style="padding:8px 6px;color:#aaa;">${c.incluir20 ? 'incluidos' : '+ ' + fmtP(c.veinteDias)}</td></tr>${det}`;
+    }).join('');
+    box.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:14px;">
+        <thead><tr style="text-align:left;border-bottom:2px solid #F5A623;">
+            <th style="padding:6px;">Nombre</th><th style="padding:6px;">Antigüedad</th><th style="padding:6px;">Salario diario</th>
+            <th style="padding:6px;">Si renuncia</th><th style="padding:6px;">Si se le despide</th><th style="padding:6px;">20 días por año (si aplica)</th>
+        </tr></thead><tbody>${filas}</tbody></table>
+        <div style="margin-top:8px;font-size:12px;color:#888;">Toca un nombre para ver el desglose. Estimación al ${esc(salida.toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }))}.</div>`;
+}
+
 function renderAdmin() {
     const nombres = empleadosGlobales.length
         ? empleadosGlobales.map(e => e.nombre)
         : Object.keys(EMPLEADOS_BASE);
-    ['adm-vac-emp', 'adm-enf-emp', 'adm-fal-emp', 'adm-inc-emp', 'adm-dad-emp'].forEach(id => {
+    ['adm-vac-emp', 'adm-enf-emp', 'adm-fal-emp', 'adm-inc-emp', 'adm-dad-emp', 'adm-sal-emp'].forEach(id => {
         const sel = document.getElementById(id);
         if (!sel) return;
         const actual = sel.value;
-        sel.innerHTML = nombres.map(n => `<option value="${n}">${n}</option>`).join('');
-        if (nombres.includes(actual)) sel.value = actual;
+        sel.innerHTML = (id === 'adm-dad-emp' ? '<option value="__todos__">— Todos los activos —</option>' : '') +
+            nombres.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+        if (nombres.includes(actual) || actual === '__todos__') sel.value = actual;
     });
+    const lsa = document.getElementById('adm-sal-list');
+    if (lsa) lsa.innerHTML = salariosGlobales.length
+        ? salariosGlobales.map(v => `<div class="admin-item"><span>${esc(v.nombre)} · desde ${esc(v.desde)} → ${fmtP(Number(v.salario))} semanal</span><button class="btn-quitar" data-nom="${esc(v.nombre)}" data-desde="${esc(v.desde)}" onclick="adminQuitarSalarioFecha(this.dataset.nom,this.dataset.desde)">QUITAR</button></div>`).join('')
+        : '<div class="admin-item"><span>Sin salarios con fecha. Se usa el salario de la lista de empleados.</span></div>';
     const listaPer = (arr, tipo) => arr.length
-        ? arr.map(v => `<div class="admin-item"><span>${v.nombre} · ${v.desde} → ${v.hasta}</span><button class="btn-quitar" onclick="adminQuitarPeriodo('${tipo}','${v.nombre}','${v.desde}','${v.hasta}')">QUITAR</button></div>`).join('')
+        ? arr.map(v => `<div class="admin-item"><span>${esc(v.nombre)} · ${esc(v.desde)} → ${esc(v.hasta)}</span><button class="btn-quitar" data-tipo="${esc(tipo)}" data-nom="${esc(v.nombre)}" data-desde="${esc(v.desde)}" data-hasta="${esc(v.hasta)}" onclick="adminQuitarPeriodo(this.dataset.tipo,this.dataset.nom,this.dataset.desde,this.dataset.hasta)">QUITAR</button></div>`).join('')
         : '<div class="admin-item"><span>Sin registros</span></div>';
     const lv = document.getElementById('adm-vac-list');
     if (lv) lv.innerHTML = listaPer(vacacionesGlobales, 'vacaciones');
@@ -1622,7 +1951,7 @@ function renderAdmin() {
     const lem = document.getElementById('adm-emp-list');
     if (lem) {
         lem.innerHTML = empleadosGlobales.length
-            ? empleadosGlobales.map((e, i) => `<div class="admin-item"><span>${e.nombre}${e.activo ? '' : ' (inactivo)'}</span><span>Salario $<input type="number" id="adm-emp-sal-${i}" value="${e.salario}"> <label><input type="checkbox" id="adm-emp-act-${i}" ${e.activo ? 'checked' : ''}> activo</label> <label title="Trabajador externo: no checa con PIN; sus días laborables cuentan como cumplidos con el horario oficial"><input type="checkbox" id="adm-emp-ext-${i}" ${esExterno(e.nombre) ? 'checked' : ''} onchange="adminToggleExterno(${i})"> externo (sin checador)</label> <button class="btn-quitar" style="border-color:var(--naranja);color:var(--naranja)" onclick="adminGuardarEmpleado(${i})">GUARDAR</button></span></div>`).join('')
+            ? empleadosGlobales.map((e, i) => `<div class="admin-item"><span>${esc(e.nombre)}${e.activo ? '' : ' (inactivo)'}</span><span>Salario $<input type="number" id="adm-emp-sal-${i}" value="${esc(e.salario)}"> <label><input type="checkbox" id="adm-emp-act-${i}" ${e.activo ? 'checked' : ''}> activo</label> <label title="Trabajador externo: no checa con PIN; sus días laborables cuentan como cumplidos con el horario oficial"><input type="checkbox" id="adm-emp-ext-${i}" ${esExterno(e.nombre) ? 'checked' : ''} onchange="adminToggleExterno(${i})"> externo (sin checador)</label> <button class="btn-quitar" style="border-color:var(--naranja);color:var(--naranja)" onclick="adminGuardarEmpleado(${i})">GUARDAR</button></span></div>`).join('')
             : '<div class="admin-item"><span>La nómina se administra aquí cuando el Apps Script esté en la v3. Mientras tanto rigen los salarios base de la página.</span></div>';
     }
 }
@@ -1652,7 +1981,7 @@ async function verificarPass() {
     const ingresada = input.value.trim();
     if (!ingresada) return;
 
-    const urlDatos = localStorage.getItem('tlacuilosScript') || APPS_SCRIPT_URL_DEFAULT;
+    const urlDatos = APPS_SCRIPT_URL;
     let accesoOk = false;
     try {
         const r = await fetch(`${urlDatos}?action=getAll&key=${encodeURIComponent(ingresada)}`, { cache: 'no-store' });
@@ -1699,6 +2028,17 @@ shakeStyle.textContent = '@keyframes shake { 0%,100%{transform:translateX(0)} 20
 document.head.appendChild(shakeStyle);
 
 document.getElementById('passwordInput').focus();
+
+// v6: la página se cierra sola tras 30 minutos sin uso (borra la clave de la memoria)
+(function () {
+    const MIN_INACTIVO = 30;
+    let ultimo = Date.now();
+    ['click', 'keydown', 'mousemove', 'touchstart', 'scroll'].forEach(ev =>
+        document.addEventListener(ev, () => { ultimo = Date.now(); }, { passive: true }));
+    setInterval(() => {
+        if (claveAdmin && Date.now() - ultimo > MIN_INACTIVO * 60000) { claveAdmin = ''; location.reload(); }
+    }, 60000);
+})();
 </script>
 </body>
 </html>
