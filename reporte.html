@@ -350,6 +350,30 @@
             <button class="btn-guardar" onclick="adminGuardarPeriodo('enfermedad')">GUARDAR</button>
         </div>
         <div class="admin-list" id="adm-enf-list"></div>
+        <div class="admin-sub" style="margin-top:20px;">✖ Faltas</div>
+        <div class="config-row">
+            <div class="config-field"><label>Empleado</label><select id="adm-fal-emp"></select></div>
+            <div class="config-field"><label>Desde</label><input type="date" id="adm-fal-desde"></div>
+            <div class="config-field"><label>Hasta</label><input type="date" id="adm-fal-hasta"></div>
+            <button class="btn-guardar" onclick="adminGuardarPeriodo('falta')">GUARDAR</button>
+        </div>
+        <div class="admin-list" id="adm-fal-list"></div>
+        <div class="admin-sub" style="margin-top:20px;">♿ Incapacidad</div>
+        <div class="config-row">
+            <div class="config-field"><label>Empleado</label><select id="adm-inc-emp"></select></div>
+            <div class="config-field"><label>Desde</label><input type="date" id="adm-inc-desde"></div>
+            <div class="config-field"><label>Hasta</label><input type="date" id="adm-inc-hasta"></div>
+            <button class="btn-guardar" onclick="adminGuardarPeriodo('incapacidad')">GUARDAR</button>
+        </div>
+        <div class="admin-list" id="adm-inc-list"></div>
+        <div class="admin-sub" style="margin-top:20px;">🎁 Días dados</div>
+        <div class="config-row">
+            <div class="config-field"><label>Empleado</label><select id="adm-dad-emp"></select></div>
+            <div class="config-field"><label>Desde</label><input type="date" id="adm-dad-desde"></div>
+            <div class="config-field"><label>Hasta</label><input type="date" id="adm-dad-hasta"></div>
+            <button class="btn-guardar" onclick="adminGuardarPeriodo('dado')">GUARDAR</button>
+        </div>
+        <div class="admin-list" id="adm-dad-list"></div>
         <div class="admin-sub" style="margin-top:20px;">👷 Empleados</div>
         <div class="admin-list" id="adm-emp-list"></div>
         <div class="config-row" style="margin-top:10px;">
@@ -357,7 +381,7 @@
             <div class="config-field"><label>Salario semanal</label><input type="number" id="adm-new-salario" placeholder="3500"></div>
             <button class="btn-guardar" onclick="adminAgregarEmpleado()">AGREGAR</button>
         </div>
-        <div class="config-note">Vacaciones y enfermedad: el salario sí se paga y el día <strong>no cuenta como falta</strong>, pero tampoco suma para el bono de puntualidad. Todo se guarda en la hoja de cálculo (pestañas VACACIONES, ENFERMEDAD y EMPLEADOS). Los botones necesitan el Apps Script actualizado a la v3.</div>
+        <div class="config-note">Vacaciones y enfermedad: el salario sí se paga y el día <strong>no cuenta como falta</strong>, pero tampoco suma para el bono de puntualidad.<br>Faltas: el día <strong>NO se paga</strong> (se descuenta el salario semanal ÷ 6 por cada día de falta) y no suma al bono.<br>Incapacidad: salario completo, no es falta, no suma al bono.<br>Días dados: día dado por el patrón — se paga completo, se muestra como asistencia normal (sin ninguna marca) y no suma al bono.<br>Todo se guarda en la hoja de cálculo (pestañas VACACIONES, ENFERMEDAD, FALTAS, INCAPACIDAD, DADOS y EMPLEADOS). Los botones necesitan el Apps Script actualizado a la v5.</div>
     </div>
 
     <!-- REGISTRO DE JORNADA EXPORTABLE -->
@@ -500,6 +524,9 @@ let registrosGlobales = [];
 let feriadosGlobales = [];
 let vacacionesGlobales = [];
 let enfermedadGlobales = [];
+let faltasGlobales = [];
+let incapacidadGlobales = [];
+let dadosGlobales = [];
 let empleadosGlobales = [];
 
 // =============================================
@@ -511,6 +538,14 @@ let empleadosGlobales = [];
 // y diasPunt), 0 horas. Vacaciones = no es falta, el salario sí se
 // paga, pero NO suma al bono. Los días futuros no se cuentan ni se
 // muestran como falta.
+// v5 (26 dic 2026): FALTAS (pestaña FALTAS), INCAPACIDAD (pestaña
+// INCAPACIDAD) y DÍAS DADOS (pestaña DADOS), mismo formato de
+// periodos. Precedencia sin ENTRADA: futuro → feriado → falta →
+// vacaciones → enfermedad → incapacidad → dado → descanso → ausente.
+// Falta = NO se paga (descuento semanal/6 por día) y no suma al bono.
+// Incapacidad = salario completo, no suma al bono. Dado = día dado
+// por el patrón: salario completo, no suma al bono y se muestra
+// EXACTAMENTE como asistencia normal («Asistencia», sin marca).
 // =============================================
 function parseFecha_(s) {
     const p = String(s || '').split('/');
@@ -538,6 +573,36 @@ function enVacaciones(nombre, dia) {
 function enEnfermedad(nombre, dia) {
     const n = String(nombre || '').trim().toLowerCase();
     return enfermedadGlobales.some(v => {
+        if (String(v.nombre || '').trim().toLowerCase() !== n) return false;
+        const desde = parseFecha_(v.desde), hasta = parseFecha_(v.hasta);
+        if (!desde || !hasta) return false;
+        return dia >= desde && dia <= hasta;
+    });
+}
+
+function enFalta(nombre, dia) {
+    const n = String(nombre || '').trim().toLowerCase();
+    return faltasGlobales.some(v => {
+        if (String(v.nombre || '').trim().toLowerCase() !== n) return false;
+        const desde = parseFecha_(v.desde), hasta = parseFecha_(v.hasta);
+        if (!desde || !hasta) return false;
+        return dia >= desde && dia <= hasta;
+    });
+}
+
+function enIncapacidad(nombre, dia) {
+    const n = String(nombre || '').trim().toLowerCase();
+    return incapacidadGlobales.some(v => {
+        if (String(v.nombre || '').trim().toLowerCase() !== n) return false;
+        const desde = parseFecha_(v.desde), hasta = parseFecha_(v.hasta);
+        if (!desde || !hasta) return false;
+        return dia >= desde && dia <= hasta;
+    });
+}
+
+function enDado(nombre, dia) {
+    const n = String(nombre || '').trim().toLowerCase();
+    return dadosGlobales.some(v => {
         if (String(v.nombre || '').trim().toLowerCase() !== n) return false;
         const desde = parseFecha_(v.desde), hasta = parseFecha_(v.hasta);
         if (!desde || !hasta) return false;
@@ -615,7 +680,7 @@ function procesarEmpleado(nombre, regs) {
         const d = new Date(lunes); d.setDate(lunes.getDate()+i); diasSemana.push(d);
     }
 
-    let totalMins=0, totalExtra=0, diasPunt=0, diasReg=0, diasLab=0, diasFer=0, diasVac=0, diasEnf=0;
+    let totalMins=0, totalExtra=0, diasPunt=0, diasReg=0, diasLab=0, diasFer=0, diasVac=0, diasEnf=0, diasFalta=0, diasIncap=0, diasDado=0;
     const detalles = [];
 
     diasSemana.forEach(dia => {
@@ -642,6 +707,11 @@ function procesarEmpleado(nombre, regs) {
                 detalles.push({dia, dow, key, estado:'feriado', motivo:motivoFeriado(key), mins:0, extra:0, puntual:true, entrada:null, salida:null});
                 return;
             }
+            if (enFalta(nombre, dia)) {
+                diasFalta++; diasLab++;
+                detalles.push({dia, dow, key, estado:'falta', mins:0, extra:0, puntual:false, entrada:null, salida:null});
+                return;
+            }
             if (enVacaciones(nombre, dia)) {
                 diasVac++;
                 detalles.push({dia, dow, key, estado:'vacaciones', mins:0, extra:0, puntual:false, entrada:null, salida:null});
@@ -650,6 +720,16 @@ function procesarEmpleado(nombre, regs) {
             if (enEnfermedad(nombre, dia)) {
                 diasEnf++;
                 detalles.push({dia, dow, key, estado:'enfermedad', mins:0, extra:0, puntual:false, entrada:null, salida:null});
+                return;
+            }
+            if (enIncapacidad(nombre, dia)) {
+                diasIncap++;
+                detalles.push({dia, dow, key, estado:'incapacidad', mins:0, extra:0, puntual:false, entrada:null, salida:null});
+                return;
+            }
+            if (enDado(nombre, dia)) {
+                diasDado++;
+                detalles.push({dia, dow, key, estado:'dado', mins:0, extra:0, puntual:false, entrada:null, salida:null});
                 return;
             }
             if (dow === 0) {
@@ -715,7 +795,13 @@ function procesarEmpleado(nombre, regs) {
 
     // Feriado: día cumplido para el bono (suma a diasReg y diasPunt).
     // Vacaciones: el salario sí se paga, pero NO suman al bono.
-    const pagoBase = (diasReg > 0 || diasVac > 0 || diasEnf > 0) ? cfg.semanal : 0;
+    // v5: incapacidad y día dado también pagan el salario completo
+    // (sin sumar al bono). Falta: NO se paga — se descuenta
+    // semanal/6 por cada día de falta del salario base, sin que
+    // el base baje de $0.
+    const pagoBaseBruto = (diasReg > 0 || diasVac > 0 || diasEnf > 0 || diasIncap > 0 || diasDado > 0) ? cfg.semanal : 0;
+    const descFaltas = Math.min(diasFalta * (cfg.semanal / 6), pagoBaseBruto);
+    const pagoBase = pagoBaseBruto - descFaltas;
     // Los trabajadores externos NO reciben bono de puntualidad (regla de Hernán, 10 dic 2026).
     const tieneBono = !esExterno(nombre) && (diasReg + diasFer) >= DIAS_BONO && (diasPunt + diasFer) >= DIAS_BONO;
     // Bono override por nombre (localStorage)
@@ -724,7 +810,7 @@ function procesarEmpleado(nombre, regs) {
     const bonoPag   = tieneBono ? bonoValor : 0;
     const totalPago = pagoBase + pagoExtra + bonoPag;
 
-    return { nombre, cfg, detalles, horasTrab, horasExtra, diasReg, diasLab, diasPunt, diasFer, diasVac, diasEnf, pagoBase, pagoExtra, bonoPag, totalPago, tieneBono, extraDetalle };
+    return { nombre, cfg, detalles, horasTrab, horasExtra, diasReg, diasLab, diasPunt, diasFer, diasVac, diasEnf, diasFalta, diasIncap, diasDado, descFaltas, pagoBase, pagoExtra, bonoPag, totalPago, tieneBono, extraDetalle };
 }
 
 // =============================================
@@ -815,7 +901,7 @@ function resetBono(nombre) {
 }
 
 function printReceipt(d) {
-    const {nombre,cfg,detalles,horasTrab,horasExtra,diasReg,diasLab,diasPunt,diasFer=0,diasVac=0,diasEnf=0,pagoBase,pagoExtra,bonoPag,totalPago,tieneBono,extraDetalle} = d;
+    const {nombre,cfg,detalles,horasTrab,horasExtra,diasReg,diasLab,diasPunt,diasFer=0,diasVac=0,diasEnf=0,diasFalta=0,diasIncap=0,diasDado=0,descFaltas=0,pagoBase,pagoExtra,bonoPag,totalPago,tieneBono,extraDetalle} = d;
     const lunes = getLunes(offsetSemana);
     const dom   = new Date(lunes); dom.setDate(lunes.getDate()+6);
     const fmtFecha = dt => dt.toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'});
@@ -833,6 +919,12 @@ function printReceipt(d) {
             rowsHtml += `<tr class="row-${i%2===0?'even':'odd'}"><td class="day-cell"><span class="day-dot" style="background:#27AE60"></span>${diaNom}</td><td>—</td><td>—</td><td>—</td><td>—</td><td style="color:#27AE60;font-weight:600">🌴 Vacaciones</td></tr>`;
         } else if (r.estado==='enfermedad') {
             rowsHtml += `<tr class="row-${i%2===0?'even':'odd'}"><td class="day-cell"><span class="day-dot" style="background:#8E44AD"></span>${diaNom}</td><td>—</td><td>—</td><td>—</td><td>—</td><td style="color:#8E44AD;font-weight:600">🤒 Enfermedad</td></tr>`;
+        } else if (r.estado==='falta') {
+            rowsHtml += `<tr class="row-${i%2===0?'even':'odd'}"><td class="day-cell"><span class="day-dot" style="background:#C0392B"></span>${diaNom}</td><td>—</td><td>—</td><td>—</td><td>—</td><td style="color:#C0392B;font-weight:600">Falta</td></tr>`;
+        } else if (r.estado==='incapacidad') {
+            rowsHtml += `<tr class="row-${i%2===0?'even':'odd'}"><td class="day-cell"><span class="day-dot" style="background:#2471A3"></span>${diaNom}</td><td>—</td><td>—</td><td>—</td><td>—</td><td style="color:#2471A3;font-weight:600">♿ Incapacidad</td></tr>`;
+        } else if (r.estado==='dado') {
+            rowsHtml += `<tr class="row-${i%2===0?'even':'odd'}"><td class="day-cell"><span class="day-dot" style="background:#27AE60"></span>${diaNom}</td><td>—</td><td>—</td><td>—</td><td>—</td><td style="color:#27AE60;font-weight:600">Asistencia</td></tr>`;
         } else if (r.estado==='descanso') {
             rowsHtml += `<tr class="row-${i%2===0?'even':'odd'}"><td class="day-cell"><span class="day-dot" style="background:#B0B7C9"></span>${diaNom}</td><td>—</td><td>—</td><td>—</td><td>—</td><td style="color:#5D6D7E;font-weight:600">Descanso</td></tr>`;
         } else if (r.estado==='externo') {
@@ -861,6 +953,16 @@ function printReceipt(d) {
                 ${ed.e1>0?`<div><span class="el">Primeras 9h (\u00d72)</span><span class="ev">${fmtN(ed.e1,2)} h \u00d7 ${fmtP(ed.porHora)} \u00d7 2 = <b>${fmtP(ed.pago1)}</b></span></div>`:''}
                 ${ed.e2>0?`<div><span class="el">Horas adicionales (\u00d73)</span><span class="ev">${fmtN(ed.e2,2)} h \u00d7 ${fmtP(ed.porHora)} \u00d7 3 = <b>${fmtP(ed.pago2)}</b></span></div>`:''}
                 <div class="extra-total"><span class="el">TOTAL HORAS EXTRA</span><span class="ev">${fmtP(ed.total)}</span></div>
+            </div>
+        </div>`;
+    }
+
+    let faltaHtml = '';
+    if (descFaltas > 0) {
+        faltaHtml = `<div class="extra-box" style="border-color:#C0392B;border-left-color:#C0392B;background:#fdf2f2">
+            <div class="extra-title" style="color:#C0392B">✖ DESCUENTO POR FALTAS</div>
+            <div class="extra-grid">
+                <div><span class="el">Descuento por faltas: −${fmtP(descFaltas)} (${diasFalta} día${diasFalta===1?'':'s'})</span><span class="ev">Ya descontado del salario base</span></div>
             </div>
         </div>`;
     }
@@ -992,6 +1094,7 @@ function printReceipt(d) {
                 <tbody>${rowsHtml}</tbody>
             </table>
             ${extraHtml}
+            ${faltaHtml}
             <div class="totals-strip">
                 <div class="tot-cell"><div class="tot-lbl">Salario Base</div><div class="tot-val">${fmtP(pagoBase)}</div></div>
                 <div class="tot-cell"><div class="tot-lbl">Horas Extra</div><div class="tot-val naranja">${fmtP(pagoExtra)}</div></div>
@@ -1019,8 +1122,8 @@ function printReceipt(d) {
 }
 
 function renderEmp(d) {
-    const {nombre,cfg,detalles,horasTrab,horasExtra,diasReg,diasLab,diasPunt,diasFer=0,diasVac=0,diasEnf=0,pagoBase,pagoExtra,bonoPag,totalPago,tieneBono,extraDetalle} = d;
-    const excTxt = [diasFer>0?`🎉 ${diasFer} fer.`:'', diasVac>0?`🌴 ${diasVac} vac.`:'', diasEnf>0?`🤒 ${diasEnf} enf.`:''].filter(Boolean).join(' · ');
+    const {nombre,cfg,detalles,horasTrab,horasExtra,diasReg,diasLab,diasPunt,diasFer=0,diasVac=0,diasEnf=0,diasFalta=0,diasIncap=0,diasDado=0,descFaltas=0,pagoBase,pagoExtra,bonoPag,totalPago,tieneBono,extraDetalle} = d;
+    const excTxt = [diasFer>0?`🎉 ${diasFer} fer.`:'', diasVac>0?`🌴 ${diasVac} vac.`:'', diasEnf>0?`🤒 ${diasEnf} enf.`:'', diasFalta>0?`✖ ${diasFalta} falta${diasFalta===1?'':'s'}`:'', diasIncap>0?`♿ ${diasIncap} incap.`:''].filter(Boolean).join(' · ');
     const bonoOverrides = JSON.parse(localStorage.getItem('tlacuilosBonos') || '{}');
     const bonoValor = bonoOverrides[nombre] !== undefined ? bonoOverrides[nombre] : BONO;
     const ini = nombre.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
@@ -1038,6 +1141,15 @@ function renderEmp(d) {
         }
         if (r.estado==='enfermedad') {
             return `<tr><td>${diaNom}</td><td class="dim">–</td><td class="dim">–</td><td class="dim">–</td><td class="dim">–</td><td style="color:#C39BD3;font-weight:600">🤒 Enfermedad</td><td class="ok">✓</td></tr>`;
+        }
+        if (r.estado==='falta') {
+            return `<tr><td>${diaNom}</td><td class="dim">–</td><td class="dim">–</td><td class="dim">–</td><td class="dim">–</td><td class="bad">Falta</td><td class="bad">✗</td></tr>`;
+        }
+        if (r.estado==='incapacidad') {
+            return `<tr><td>${diaNom}</td><td class="dim">–</td><td class="dim">–</td><td class="dim">–</td><td class="dim">–</td><td style="color:#85C1E9;font-weight:600">♿ Incapacidad</td><td class="ok">✓</td></tr>`;
+        }
+        if (r.estado==='dado') {
+            return `<tr><td>${diaNom}</td><td class="dim">–</td><td class="dim">–</td><td class="dim">–</td><td class="dim">–</td><td class="ok">Asistencia</td><td class="ok">✓</td></tr>`;
         }
         if (r.estado==='descanso') {
             return `<tr><td>${diaNom}</td><td class="dim">–</td><td class="dim">–</td><td class="dim">–</td><td class="dim">–</td><td style="color:#5D6D7E;font-weight:600">Descanso</td><td class="dim">–</td></tr>`;
@@ -1082,6 +1194,7 @@ function renderEmp(d) {
             ${extraDetalle ? renderExtraDetalle(extraDetalle) : ''}
             <div class="pago-strip">
                 <div class="pago-item"><div class="pago-label">Salario Base</div><div class="pago-val">${fmtP(pagoBase)}</div></div>
+                ${descFaltas>0?`<div class="pago-item"><div class="pago-label">Descuento por faltas</div><div class="pago-val" style="color:var(--rojo)">−${fmtP(descFaltas)} (${diasFalta} día${diasFalta===1?'':'s'})</div></div>`:''}
                 <div class="pago-item"><div class="pago-label">Horas Extra</div><div class="pago-val" style="color:var(--naranja)">${fmtP(pagoExtra)}</div></div>
                 <div class="pago-item"><div class="pago-label">Bono Puntualidad</div><div class="pago-val" style="color:${tieneBono?'var(--verde)':'var(--gris)'}">${fmtP(bonoPag)}</div></div>
                 <div class="pago-item"><div class="pago-label">▸ TOTAL A PAGAR</div><div class="pago-val total">${fmtP(totalPago)}</div></div>
@@ -1150,11 +1263,14 @@ async function cargarDatos() {
 
     document.getElementById('loading').classList.add('show');
     try {
-        const [d, df, dv, de, dem, dag] = await Promise.all([
+        const [d, df, dv, de, dfa, din, dda, dem, dag] = await Promise.all([
             fetch(`${url}?action=getAll&key=${encodeURIComponent(claveAdmin)}`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
             fetch(`${url}?action=feriados&key=${encodeURIComponent(claveAdmin)}`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
             fetch(`${url}?action=vacaciones&key=${encodeURIComponent(claveAdmin)}`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
             fetch(`${url}?action=enfermedad&key=${encodeURIComponent(claveAdmin)}`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
+            fetch(`${url}?action=faltas&key=${encodeURIComponent(claveAdmin)}`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
+            fetch(`${url}?action=incapacidad&key=${encodeURIComponent(claveAdmin)}`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
+            fetch(`${url}?action=dados&key=${encodeURIComponent(claveAdmin)}`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
             fetch(`${url}?action=empleados&key=${encodeURIComponent(claveAdmin)}`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
             fetch(`${url}?action=aguinaldo&key=${encodeURIComponent(claveAdmin)}`, {cache:'no-store'}).then(r=>r.json()).catch(()=>null),
         ]);
@@ -1163,6 +1279,9 @@ async function cargarDatos() {
         feriadosGlobales = (df && df.feriados) || [];
         vacacionesGlobales = (dv && dv.vacaciones) || [];
         enfermedadGlobales = (de && de.enfermedad) || [];
+        faltasGlobales = (dfa && dfa.faltas) || [];
+        incapacidadGlobales = (din && din.incapacidad) || [];
+        dadosGlobales = (dda && dda.dados) || [];
         empleadosGlobales = (dem && dem.empleados) || [];
         renderReporte(registrosGlobales);
         if (typeof renderAdmin === 'function') renderAdmin();
@@ -1281,12 +1400,13 @@ async function adminCall(params) {
 
 function adminResultado(res) {
     if (res && res.ok) return true;
-    alert('No se pudo guardar' + (res && res.error ? ': ' + res.error : '') + '. Si el error persiste, falta actualizar el Apps Script a la v3.');
+    alert('No se pudo guardar' + (res && res.error ? ': ' + res.error : '') + '. Si el error persiste, falta actualizar el Apps Script a la v5.');
     return false;
 }
 
 async function adminGuardarPeriodo(tipo) {
-    const pre = tipo === 'vacaciones' ? 'adm-vac' : 'adm-enf';
+    const PREFIJOS_PERIODO = { vacaciones: 'adm-vac', enfermedad: 'adm-enf', falta: 'adm-fal', incapacidad: 'adm-inc', dado: 'adm-dad' };
+    const pre = PREFIJOS_PERIODO[tipo];
     const nombre = document.getElementById(pre + '-emp').value;
     const desde = adminFechaDeInput(document.getElementById(pre + '-desde').value);
     const hasta = adminFechaDeInput(document.getElementById(pre + '-hasta').value);
@@ -1479,7 +1599,7 @@ function renderAdmin() {
     const nombres = empleadosGlobales.length
         ? empleadosGlobales.map(e => e.nombre)
         : Object.keys(EMPLEADOS_BASE);
-    ['adm-vac-emp', 'adm-enf-emp'].forEach(id => {
+    ['adm-vac-emp', 'adm-enf-emp', 'adm-fal-emp', 'adm-inc-emp', 'adm-dad-emp'].forEach(id => {
         const sel = document.getElementById(id);
         if (!sel) return;
         const actual = sel.value;
@@ -1493,6 +1613,12 @@ function renderAdmin() {
     if (lv) lv.innerHTML = listaPer(vacacionesGlobales, 'vacaciones');
     const le = document.getElementById('adm-enf-list');
     if (le) le.innerHTML = listaPer(enfermedadGlobales, 'enfermedad');
+    const lfa = document.getElementById('adm-fal-list');
+    if (lfa) lfa.innerHTML = listaPer(faltasGlobales, 'falta');
+    const lin = document.getElementById('adm-inc-list');
+    if (lin) lin.innerHTML = listaPer(incapacidadGlobales, 'incapacidad');
+    const lda = document.getElementById('adm-dad-list');
+    if (lda) lda.innerHTML = listaPer(dadosGlobales, 'dado');
     const lem = document.getElementById('adm-emp-list');
     if (lem) {
         lem.innerHTML = empleadosGlobales.length
